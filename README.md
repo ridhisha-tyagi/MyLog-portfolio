@@ -1,0 +1,29 @@
+# MyLog interactive portfolio
+
+An interactive frontend prototype of MyLog, a development memory and project management workspace for solo builders. This standalone portfolio project uses fictional data and browser-local interactions.
+
+Repository: [ridhisha-tyagi/MyLog-portfolio](https://github.com/ridhisha-tyagi/MyLog-portfolio).
+
+## Run
+
+Use Node 22.12+ or Node 24. Run `npm install`, then `npm run dev` and open `http://127.0.0.1:3100`. Run `npm run build` to generate `dist/`, or `npm run preview` to inspect that build. `npm test` checks browser storage, project isolation and the local request boundary.
+
+## Explore
+
+Open Pocket Ledger from the workspace list. Edit its brief, scope and tasks; inspect a reported completion that conflicts with test evidence; record decisions and meeting notes; review documentation changes; schedule in-app reminders; export a handoff; and try the local sharing, recovery and capture scenarios in Utilities. You can create additional workspaces, rename or delete them, and reset the experience from the portfolio bar.
+
+Use “Explore sign-in” to inspect the existing email access screens. Any fictional email and password can illustrate sign-in. Signup and password recovery provide an example link in the simulated inbox bar. There is no real account or email delivery. Passwords are never stored or transmitted. Do not enter personal information.
+
+Project edits are saved under `mylog-portfolio-v1` in this browser's local storage. If storage is unavailable, changes last only for the current visit. This is local convenience storage, not authentication or secure private storage. Reset experience clears only this prototype's project data. Checkpoints remain session-only.
+
+## Boundaries
+
+The frontend request adapter has no network fallback. GitHub, Codex, AI, email delivery, test results and status sharing are explicitly simulated. No real provider authorization or public sharing link is created. Google Fonts is the only optional external page asset. The copy contains no service credentials, runtime database, original Git metadata or desktop installers.
+
+## Verification
+
+Production build and three automated storage/isolation tests passed. A screenshot-free Edge walkthrough passed all six workspace sections at 1366 and 390 pixels, project creation and reload persistence, simulated sign-in, and keyboard dismissal of the reset dialog. It observed no JavaScript errors or API network requests. Live backend and provider behavior are outside this portfolio's scope. Browser QA can be repeated with `scripts/browser-check.mjs` using a locally available Playwright Core module and browser executable through `PLAYWRIGHT_MODULE_PATH` and `BROWSER_PATH`.
+
+## Hosting
+
+Deploy `dist/` to a static host. Configure all non-asset routes to serve `index.html` for the email screens; `_redirects` is included for hosts supporting that format. For deployment under a path prefix, configure Vite's base and the application's root-relative routes first. Website hosting is separate from this public source repository.
