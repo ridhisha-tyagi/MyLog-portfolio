@@ -3,6 +3,7 @@ import App from '../App'
 import EmailAccess, { isEmailAccessPath } from './EmailAccess'
 import { authRequest } from './api'
 import { PublicStatusPage } from '../components/ProjectStatusSharing'
+import { portfolioFetch } from '../portfolio/network.js'
 
 export default function WorkspaceEntry() {
   return window.location.pathname === '/status' ? <PublicStatusPage /> : <OwnerWorkspaceEntry />
@@ -32,7 +33,7 @@ function OwnerWorkspaceEntry() {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
     setChecking(true)
     setError('')
-    fetch('/api/auth/config', { cache: 'no-store', signal })
+    portfolioFetch('/api/auth/config', { cache: 'no-store', signal })
       .then(async response => {
         if (!response.ok) throw new Error('Access configuration unavailable.')
         const config = await response.json()

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { portfolioFetch } from '../portfolio/network.js'
 
 function GitHubActivity({ github, repository, busy, onAction, signedIn }) {
   const { configured, link, events } = github
@@ -74,7 +75,7 @@ export default function WorkspaceConnection({ projectId, serverHealth, signedIn 
   const unlocked = status !== null
 
   const request = useCallback(async (path = '', method = 'GET', signal, body) => {
-    const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/workspace${path}`, {
+    const response = await portfolioFetch(`/api/projects/${encodeURIComponent(projectId)}/workspace${path}`, {
       method,
       cache: 'no-store',
       headers: { ...(signedIn ? {} : { Authorization: `Bearer ${ownerKey.trim()}` }), ...(body && { 'Content-Type': 'application/json' }) },

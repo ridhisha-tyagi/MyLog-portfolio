@@ -26,6 +26,7 @@ import QuickLogModal from './components/QuickLogModal'
 import LillyPetAssistant from './components/LillyPetAssistant'
 import { SAMPLE_PROJECT_ID, routeWorkspaceRequest } from './prototype/workspace'
 import { portfolioStore } from './portfolio/store.js'
+import { portfolioFetch } from './portfolio/network.js'
 
 export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpired } = {}) {
   const [projects, setProjects] = useState([])
@@ -69,7 +70,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
   const [sampleNotice, setSampleNotice] = useState('')
   const request = useCallback((url, options) => {
     return routeWorkspaceRequest(sampleWorkspace.current, selectedProjectId, async (path, requestOptions) => {
-      const response = await globalThis.fetch(path, requestOptions)
+      const response = await portfolioFetch(path, requestOptions)
       if (response.status === 401) onSessionExpired?.()
       return response
     }, url, options)
@@ -150,7 +151,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
 
   // Health check
   useEffect(() => {
-    globalThis.fetch('/api/health', { signal: AbortSignal.timeout(10000) })
+    portfolioFetch('/api/health', { signal: AbortSignal.timeout(10000) })
       .then((res) => { if (!res.ok) throw new Error('Health check failed'); return res.json() })
       .then((data) => {
         setServerHealth({ hasApiKey: Boolean(data.hasApiKey), ready: true, connected: true, model: data.model })

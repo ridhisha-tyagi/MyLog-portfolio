@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { projectTasks } from '../prototype/workspace'
+import { portfolioFetch } from '../portfolio/network.js'
 
 function StatusSnapshot({ snapshot, publishedAt }) {
   return <article className="prototype-recipient-card">
@@ -26,7 +27,7 @@ export function PublicStatusPage() {
     const token = window.location.hash.slice(1)
     if (!/^[\w-]{43}$/.test(token)) { setFailed(true); return }
     const controller = new AbortController()
-    fetch('/api/status', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit',
+    portfolioFetch('/api/status', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit',
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]) })
       .then(async response => {
         if (!response.ok) throw new Error('Status unavailable')

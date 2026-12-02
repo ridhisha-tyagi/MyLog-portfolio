@@ -1,7 +1,9 @@
+import { portfolioFetch } from '../portfolio/network.js'
+
 // The server owns enrollment, token validation, and the HttpOnly session cookie.
 // GET /session and POST /sign-in return { user: { email }, expiresAt? }.
 // Other POST actions return { ok: true } after accepting the operation.
-export async function authRequest(action, body, { signal, fetcher = globalThis.fetch } = {}) {
+export async function authRequest(action, body, { signal, fetcher = portfolioFetch } = {}) {
   const response = await fetcher(`/api/auth/${action}`, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin',

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { portfolioFetch } from '../portfolio/network.js'
 
 export default function WorkspaceProposals({ projectId, onProjectSaved }) {
   const [ownerKey, setOwnerKey] = useState('')
@@ -14,7 +15,7 @@ export default function WorkspaceProposals({ projectId, onProjectSaved }) {
     setNotice('')
     const route = `/api/projects/${encodeURIComponent(projectId)}/workspace`
     async function request(path, method, body) {
-      const response = await fetch(route + path, {
+      const response = await portfolioFetch(route + path, {
         method, cache: 'no-store', signal: AbortSignal.timeout(10000),
         headers: { Authorization: `Bearer ${ownerKey.trim()}`, ...(body && { 'Content-Type': 'application/json' }) },
         ...(body && { body: JSON.stringify(body) }),
