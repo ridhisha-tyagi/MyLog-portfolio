@@ -27,3 +27,31 @@ Production build and three automated storage/isolation tests passed. A screensho
 ## Hosting
 
 Deploy `dist/` to a static host. Configure all non-asset routes to serve `index.html` for the email screens; `_redirects` is included for hosts supporting that format. For deployment under a path prefix, configure Vite's base and the application's root-relative routes first. Website hosting is separate from this public source repository.
+
+### Cloudflare Pages
+
+This repository is ready for a Git-connected Cloudflare Pages deployment. The root `.node-version` selects Node 24 for the build. No secrets, API keys, database, or runtime environment variables are required.
+
+1. Push this repository, including `.node-version`, to GitHub.
+2. In Cloudflare, open **Workers & Pages > Create application > Pages > Connect to Git** and select `ridhisha-tyagi/MyLog-portfolio`.
+3. Use the following build settings:
+
+   | Setting | Value |
+   | --- | --- |
+   | Project name | `mylog-portfolio` (or another available name) |
+   | Production branch | `main` |
+   | Framework preset | React (Vite) |
+   | Build command | `npm run build` |
+   | Build output directory | `dist` |
+   | Root directory | Leave blank (repository root) |
+
+4. Select **Save and Deploy**. Cloudflare installs dependencies and builds the site; do not commit `node_modules/` or `dist/`.
+5. Open the returned `pages.dev` URL. Check the workspace, open `/sign-in` directly, and refresh that page to verify routing. Make a workspace edit and reload to verify browser-local persistence.
+
+Vite copies `public/_redirects` into `dist/_redirects`, which serves `index.html` for application routes such as `/sign-in` and `/reset-password`. Deploy this as a **Pages** project; it does not need a Worker entry point or a Wrangler deploy command. Future pushes to `main` trigger production deployments.
+
+For a manual upload instead, run `npm ci` and `npm run build`, then upload the contents of `dist/` to a new Pages Direct Upload project.
+
+Data remains local to each browser and origin. Moving from localhost to `pages.dev`, or from `pages.dev` to a custom domain, starts separate browser storage. Sign-in, AI, email and integrations remain simulated after deployment.
+
+References: [Cloudflare Git integration](https://developers.cloudflare.com/pages/get-started/git-integration/), [build settings](https://developers.cloudflare.com/pages/configuration/build-configuration/), and [Node version selection](https://developers.cloudflare.com/pages/configuration/build-image/).
