@@ -5,7 +5,7 @@ import ProjectOverview from './components/ProjectOverview'
 import DocumentReview from './components/DocumentReview'
 import StatusSharing from './components/StatusSharing'
 import PrototypeCompletion, { SampleProjectCreator } from './components/PrototypeCompletion'
-import { TaskContext } from './components/ArtifactsTab'
+import ArtifactsTab, { TaskContext } from './components/ArtifactsTab'
 import ReviewInbox from './components/ReviewInbox'
 import WorkspaceReview from './components/WorkspaceReview'
 import WorkspaceProposals from './components/WorkspaceProposals'
@@ -24,6 +24,8 @@ import DecisionLedgerTab from './components/DecisionLedgerTab'
 import MonitorTab from './components/MonitorTab'
 import QuickLogModal from './components/QuickLogModal'
 import LillyPetAssistant from './components/LillyPetAssistant'
+import MeetingNotes from './components/MeetingNotes'
+import SearchPaletteModal from './components/SearchPaletteModal'
 import { SAMPLE_PROJECT_ID, routeWorkspaceRequest } from './prototype/workspace'
 import { portfolioStore } from './portfolio/store.js'
 import { portfolioFetch } from './portfolio/network.js'
@@ -42,6 +44,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
   const [theme, setTheme] = useState('sakura-light')
   const [activeTab, setActiveTab] = useState(() =>
     new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('github') === 'review' ? 'activity' : 'overview')
+  const [knowledgeSubTab, setKnowledgeSubTab] = useState('definition')
   const [sourceNoteId, setSourceNoteId] = useState(null)
   const [pendingNavigation, setPendingNavigation] = useState(null)
   const [focusSection, setFocusSection] = useState(null)
@@ -53,10 +56,27 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
   function navigateKnowledge(tab, noteId) {
     guardNavigation(() => {
       const target = { spec: 'knowledge', decisions: 'knowledge', monitor: 'activity' }[tab] || tab
-      setSourceNoteId(tab === 'spec' ? noteId || null : null); setFocusSection(noteId || (tab === 'decisions' ? 'knowledge-decisions' : null)); setActiveTab(target)
+      if (tab === 'decisions' || noteId === 'knowledge-decisions' || noteId?.startsWith('decision-')) {
+        setKnowledgeSubTab('decisions')
+      } else if (noteId === 'sample-documents') {
+        setKnowledgeSubTab('documents')
+      } else if (noteId === 'project-context-exports') {
+        setKnowledgeSubTab('exports')
+      } else if ((tab === 'spec' && noteId) || noteId?.startsWith('meeting-') || noteId === 'sample-meetings') {
+        setKnowledgeSubTab('meetings')
+      } else if (tab === 'knowledge' || tab === 'spec') {
+        setKnowledgeSubTab('definition')
+      }
+      setSourceNoteId(tab === 'spec' || noteId?.startsWith('meeting-') ? (noteId?.replace(/^meeting-/, '') || null) : null)
+      setFocusSection(noteId || (tab === 'decisions' ? 'knowledge-decisions' : null))
+      setActiveTab(target)
     })
   }
-  useEffect(() => { if (focusSection) document.getElementById(focusSection)?.scrollIntoView({ block: 'start' }) }, [activeTab, focusSection])
+  useEffect(() => {
+    if (!focusSection) return
+    const timer = setTimeout(() => document.getElementById(focusSection)?.scrollIntoView({ block: 'start' }), 20)
+    return () => clearTimeout(timer)
+  }, [activeTab, knowledgeSubTab, focusSection])
 
   const sampleWorkspace = useRef(null)
   sampleWorkspace.current = portfolioStore.workspace(selectedProjectId) || portfolioStore.workspace(SAMPLE_PROJECT_ID)
@@ -80,8 +100,23 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
   const [showQuickLogModal, setShowQuickLogModal] = useState(false)
   const [quickLogInitialTab, setQuickLogInitialTab] = useState('ai')
   const [showDownloadModal, setShowDownloadModal] = useState(false)
+  const [showSearchModal, setShowSearchModal] = useState(false)
+  const [confirmDialog, setConfirmDialog] = useState(null)
+  const [appNotice, setAppNotice] = useState('')
   const [projectToDelete, setProjectToDelete] = useState(null)
   const [deferredPrompt, setDeferredPrompt] = useState(null)
+
+  useEffect(() => {
+    if (!currentProject) return
+    const onKeyDown = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setShowSearchModal(prev => !prev)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [currentProject])
 
   // AI & Updates
   const [dailyUpdate, setDailyUpdate] = useState('')
@@ -229,7 +264,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
   }, [currentProject?.id, currentProject?.name, currentProject?.description])
 
   // Create Project from Landing Page or Modal
-  async function handleCreateProject(name, description) {
+  async function handleCreateProject(name, description, extras = {}) {
     const trimmed = (name || '').trim()
     if (!trimmed) throw new Error('Enter a project name.')
 
@@ -239,7 +274,14 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
         method: 'POST',
         signal: AbortSignal.timeout(10000),
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: trimmed, description: description?.trim() || '' }),
+        body: JSON.stringify({
+          name: trimmed,
+          description: description?.trim() || '',
+          problem: extras.problem?.trim() || '',
+          target_user: extras.target_user?.trim() || '',
+          outcome: extras.outcome?.trim() || '',
+          template: extras.template || 'blank',
+        }),
       })
     } catch {
       throw new Error('Could not confirm the save. Check your workspace list before retrying.')
@@ -253,6 +295,23 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
     setProjects(previous => [...previous.filter(project => project.id !== created.id), created])
     setSelectedProjectId(created.id)
     setActiveTab('overview')
+  }
+
+  async function handleImportProject(payload) {
+    const res = await request('/api/projects/import', {
+      method: 'POST',
+      signal: AbortSignal.timeout(10000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const created = await res.json().catch(() => null)
+    if (!res.ok || typeof created?.id !== 'string' || !created.id) {
+      throw new Error(created?.error || 'Could not import this workspace JSON.')
+    }
+    setProjects(previous => [...previous.filter(project => project.id !== created.id), created])
+    setSelectedProjectId(created.id)
+    setActiveTab('overview')
+    return created
   }
 
   // Rename Project from inside Workspace
@@ -349,12 +408,14 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
         }
         await loadProjects()
       } else {
-        const data = await res.json()
-        alert(data.error || 'Failed to delete project')
+        const data = await res.json().catch(() => ({}))
+        setProjectToDelete(null)
+        setAppNotice(data.error || 'Failed to delete project.')
       }
     } catch (err) {
       console.error('Delete project error:', err)
-      alert('Network error while deleting project')
+      setProjectToDelete(null)
+      setAppNotice('Network error while deleting project.')
     }
   }
 
@@ -407,9 +468,8 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
     }
   }
 
-  async function handleDeleteDecision(decisionId) {
+  async function performDeleteDecision(decisionId) {
     if (!currentProject) return
-    if (!confirm('Are you sure you want to remove this architecture decision?')) return
     try {
       const res = await request(`/api/projects/${currentProject.id}/decisions/${decisionId}`, {
         method: 'DELETE',
@@ -425,6 +485,16 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
     } catch (err) {
       console.error('Failed to delete decision:', err)
     }
+  }
+
+  function handleDeleteDecision(decisionId) {
+    if (!currentProject) return
+    setConfirmDialog({
+      title: 'Remove architecture decision',
+      body: 'Are you sure you want to remove this architecture decision from active records? Previous revisions are preserved in the prototype history.',
+      confirmLabel: 'Remove decision',
+      onConfirm: () => performDeleteDecision(decisionId),
+    })
   }
 
   // Blockers
@@ -476,9 +546,8 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
     }
   }
 
-  async function handleDeleteBlocker(blockerId) {
+  async function performDeleteBlocker(blockerId) {
     if (!currentProject) return
-    if (!confirm('Resolve and clear this technical blocker?')) return
     try {
       const res = await request(`/api/projects/${currentProject.id}/blockers/${blockerId}`, {
         method: 'DELETE',
@@ -494,6 +563,16 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
     } catch (err) {
       console.error('Failed to delete blocker:', err)
     }
+  }
+
+  function handleDeleteBlocker(blockerId) {
+    if (!currentProject) return
+    setConfirmDialog({
+      title: 'Resolve technical blocker',
+      body: 'Mark this technical blocker resolved and remove it from the active blockers list?',
+      confirmLabel: 'Resolve blocker',
+      onConfirm: () => performDeleteBlocker(blockerId),
+    })
   }
 
   // Stage & Milestone Operations
@@ -794,6 +873,8 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
         await changeSampleFollowup('/assistant/explain', 'POST', { text: updateText })
         setAnalysisError(null)
         setDailyUpdate('')
+        setReviewNotice('Drafted a reviewable proposal in Review.')
+        navigateKnowledge('review')
         return true
       } catch (error) {
         setAnalysisError(error.message)
@@ -931,7 +1012,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
         setShowDownloadModal(false)
       }
     } else {
-      alert('To install directly: Click the install icon (⊕ or 💻) on the right side of your browser address bar in Chrome or Edge to run MyLog as a standalone desktop cockpit.')
+      setAppNotice('To install as a standalone app, use your browser address bar install icon in Chrome or Edge.')
     }
   }
 
@@ -961,6 +1042,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
             setActiveTab('overview')
           }}
           onCreateProject={handleCreateProject}
+          onImportProject={handleImportProject}
           onDeleteProject={(proj) => setProjectToDelete(proj)}
           onRenameProject={handleRenameProjectFromCard}
           onOpenDownloadModal={() => setShowDownloadModal(true)}
@@ -1018,9 +1100,8 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                     setQuickLogInitialTab(tab)
                     setShowQuickLogModal(true)
                   }}
-                  onOpenDownloadModal={() => setShowDownloadModal(true)}
+                  onOpenSearch={() => setShowSearchModal(true)}
                   onOpenDeleteModal={() => setProjectToDelete(currentProject)}
-                  onBackToLanding={() => guardNavigation(() => setSelectedProjectId(null))}
                   completedCount={completedStages}
                   totalCount={totalStages}
                   progressPercent={progressPercent}
@@ -1030,6 +1111,12 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
 
                 {/* Active Tab View */}
                 <main className="workspace-tab-viewport">
+                  {appNotice && (
+                    <div className="prototype-panel" role="status">
+                      <p>{appNotice}</p>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAppNotice('')}>Dismiss</button>
+                    </div>
+                  )}
                   {analysisError && <p role="alert" className="workspace-load-feedback">{analysisError}</p>}
                   {isLoadingProject ? (
                     <div className="tab-loading-state">
@@ -1067,8 +1154,8 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                       )}
                       {!isSample && activeTab === 'utilities' && <section className="tab-pane prototype-panel"><h2>Utilities</h2><p>Open your saved task handoff or check the workspace connection.</p><div className="prototype-inline-actions"><button className="btn btn-secondary" onClick={() => navigateKnowledge('knowledge', 'task-handoff')}>Open task handoff</button><button className="btn btn-secondary" onClick={() => navigateKnowledge('activity', 'workspace-connection')}>View connection status</button></div></section>}
                       {activeTab === 'overview' && <div className="tab-pane"><ProjectOverview key={currentProject.id} project={currentProject} onSave={isSample ? saveSampleProject : saveProjectBrief} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/>{isSample && <SampleProjectCreator onChange={changeSampleFollowup}/>}</div>}
-                      {isSample && activeTab === 'review' && <div className="tab-pane"><ReviewInbox project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
-                      {isSample && activeTab === 'utilities' && <div className="tab-pane"><h2>Utilities</h2><StatusSharing project={currentProject} onChange={changeSampleFollowup}/><PrototypeCompletion mode="utilities" project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/><TaskContext currentProject={currentProject}/></div>}
+                      {isSample && activeTab === 'review' && <div className="tab-pane">{reviewNotice && <p role="status">{reviewNotice}</p>}<ReviewInbox project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
+                      {isSample && activeTab === 'utilities' && <div className="tab-pane"><h2>Utilities</h2><StatusSharing project={currentProject} onChange={changeSampleFollowup}/><PrototypeCompletion mode="utilities" project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
                       {!isSample && activeTab === 'utilities' && <ProjectStatusSharing key={currentProject.id + ':status'}
                         project={currentProject} request={request} signedIn={Boolean(ownerEmail)} />}
                       {!isSample && activeTab === 'utilities' && <ProjectFollowup key={currentProject.id} project={currentProject}
@@ -1085,12 +1172,107 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                             // Reopening the project reloads the approved task.
                           }
                         }} />}
-                      {isSample && activeTab === 'knowledge' && <div className="tab-pane"><h2>Knowledge</h2><nav className="prototype-inline-actions" aria-label="Knowledge sections">{[['knowledge-definition', 'Definition & scope'], ['sample-meetings', 'Meeting notes'], ['sample-documents', 'Documents'], ['knowledge-decisions', 'Decisions']].map(([id, title]) => <button key={id} className="btn btn-secondary" onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start' })}>{title}</button>)}</nav><DocumentReview project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
-                      {(activeTab === 'spec' || activeTab === 'knowledge') && (
+
+                      {isSample && activeTab === 'knowledge' && (
+                        <div className="tab-pane">
+                          <nav className="workspace-subtabs" aria-label="Knowledge sections">
+                            {[
+                              ['definition', 'Definition & scope'],
+                              ['decisions', `Decisions (${currentProject.decisions?.length || 0})`],
+                              ['documents', `Documents (${currentProject.documents?.length || 0})`],
+                              ['meetings', `Meetings & reminders (${currentProject.notes?.length || 0})`],
+                              ['exports', 'AI exports & handoff'],
+                            ].map(([id, title]) => (
+                              <button
+                                key={id}
+                                type="button"
+                                className={`workspace-subtab-btn ${knowledgeSubTab === id ? 'active' : ''}`}
+                                onClick={() => setKnowledgeSubTab(id)}
+                              >
+                                {title}
+                              </button>
+                            ))}
+                          </nav>
+
+                          {knowledgeSubTab === 'definition' && (
+                            <LivingSpecTab
+                              key={`${currentProject.id}-${projectLoadAttempt}`}
+                              section="definition"
+                              onScopeChange={(changes) => setCurrentProject(sampleWorkspace.current.updateScope(changes))}
+                              onSaveBrief={saveSampleProject}
+                              onFollowupChange={changeSampleFollowup}
+                              sourceNoteId={sourceNoteId}
+                              onOpenTask={openSampleTask}
+                              onNavigate={navigateKnowledge}
+                              currentProject={currentProject}
+                              projectDescInput={projectDescInput}
+                              setProjectDescInput={setProjectDescInput}
+                              handleCommitProjectDescription={handleCommitProjectDescription}
+                            />
+                          )}
+
+                          {knowledgeSubTab === 'decisions' && (
+                            <DecisionLedgerTab
+                              sampleProject={currentProject}
+                              onOpenTask={openSampleTask}
+                              projectDecisions={currentProject.decisions || []}
+                              isAddingDecision={isAddingDecision}
+                              setIsAddingDecision={setIsAddingDecision}
+                              newDecisionForm={newDecisionForm}
+                              setNewDecisionForm={setNewDecisionForm}
+                              handleCreateDecision={handleCreateDecision}
+                              editingDecisionId={editingDecisionId}
+                              setEditingDecisionId={setEditingDecisionId}
+                              editDecisionForm={editDecisionForm}
+                              setEditDecisionForm={setEditDecisionForm}
+                              handleSaveEditDecision={handleSaveEditDecision}
+                              handleDeleteDecision={handleDeleteDecision}
+                            />
+                          )}
+
+                          {knowledgeSubTab === 'documents' && (
+                            <DocumentReview
+                              project={currentProject}
+                              onChange={changeSampleFollowup}
+                              onOpenTask={openSampleTask}
+                              onNavigate={navigateKnowledge}
+                            />
+                          )}
+
+                          {knowledgeSubTab === 'meetings' && (
+                            <MeetingNotes
+                              sourceNoteId={sourceNoteId}
+                              project={currentProject}
+                              onChange={changeSampleFollowup}
+                              onOpenTask={openSampleTask}
+                            />
+                          )}
+
+                          {knowledgeSubTab === 'exports' && (
+                            <ArtifactsTab currentProject={currentProject} />
+                          )}
+                        </div>
+                      )}
+
+                      {!isSample && (activeTab === 'spec' || activeTab === 'knowledge') && (
                         <LivingSpecTab
                           key={`${currentProject.id}-${projectLoadAttempt}`}
-                          onScopeChange={isSample ? (changes) => setCurrentProject(sampleWorkspace.current.updateScope(changes)) : undefined}
-                          onSaveBrief={isSample ? saveSampleProject : saveProjectBrief}
+                          onSaveBrief={saveProjectBrief}
+                          onFollowupChange={changeSampleFollowup}
+                          sourceNoteId={sourceNoteId}
+                          onOpenTask={openSampleTask}
+                          onNavigate={navigateKnowledge}
+                          currentProject={currentProject}
+                          projectDescInput={projectDescInput}
+                          setProjectDescInput={setProjectDescInput}
+                          handleCommitProjectDescription={handleCommitProjectDescription}
+                        />
+                      )}
+                      {isSample && activeTab === 'spec' && (
+                        <LivingSpecTab
+                          key={`${currentProject.id}-${projectLoadAttempt}`}
+                          onScopeChange={(changes) => setCurrentProject(sampleWorkspace.current.updateScope(changes))}
+                          onSaveBrief={saveSampleProject}
                           onFollowupChange={changeSampleFollowup}
                           sourceNoteId={sourceNoteId}
                           onOpenTask={openSampleTask}
@@ -1110,7 +1292,6 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                       {!isSample && activeTab === 'knowledge' && <ProjectDocuments key={currentProject.id + ':documents'}
                         projectId={currentProject.id} request={request} signedIn={Boolean(ownerEmail)}
                         onRevisionApproved={() => refreshDocumentHistory(currentProject.id)} />}
-
 
                       {activeTab === 'plan' && (
                         <RoadmapTab
@@ -1146,9 +1327,27 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                       )}
 
                       {isSample && activeTab === 'plan' && <div className="tab-pane"><PrototypeCompletion mode="plan" project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
-                      {(activeTab === 'decisions' || activeTab === 'knowledge') && (
+                      {(!isSample && (activeTab === 'decisions' || activeTab === 'knowledge')) && (
                         <DecisionLedgerTab
-                          sampleProject={isSample ? currentProject : null}
+                          sampleProject={null}
+                          projectDecisions={currentProject.decisions || []}
+                          isAddingDecision={isAddingDecision}
+                          setIsAddingDecision={setIsAddingDecision}
+                          newDecisionForm={newDecisionForm}
+                          setNewDecisionForm={setNewDecisionForm}
+                          handleCreateDecision={handleCreateDecision}
+                          editingDecisionId={editingDecisionId}
+                          setEditingDecisionId={setEditingDecisionId}
+                          editDecisionForm={editDecisionForm}
+                          setEditDecisionForm={setEditDecisionForm}
+                          handleSaveEditDecision={handleSaveEditDecision}
+                          handleDeleteDecision={handleDeleteDecision}
+                        />
+                      )}
+                      {(isSample && activeTab === 'decisions') && (
+                        <DecisionLedgerTab
+                          sampleProject={currentProject}
+                          onOpenTask={openSampleTask}
                           projectDecisions={currentProject.decisions || []}
                           isAddingDecision={isAddingDecision}
                           setIsAddingDecision={setIsAddingDecision}
@@ -1173,6 +1372,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                       {(activeTab === 'monitor' || activeTab === 'activity') && (
                         <MonitorTab
                           key={`${currentProject.id}-${projectLoadAttempt}`}
+                          focusSection={focusSection}
                           onNavigate={navigateKnowledge}
                           onFollowupChange={changeSampleFollowup}
                           onOpenTask={openSampleTask}
@@ -1195,6 +1395,24 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                         />
                       )}
                     </>
+                  )}
+
+                  {!isLoadingProject && (
+                    <footer className="workspace-page-footer" aria-label="Workspace footer">
+                      <div className="workspace-footer-meta">
+                        <span>{currentProject.name}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{currentProject.phase || 'Active'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{isSample ? 'Browser-local memory' : 'Saved workspace'}</span>
+                      </div>
+                      <nav className="workspace-footer-links" aria-label="Workspace footer navigation">
+                        <button type="button" onClick={() => navigateKnowledge('overview')}>Overview</button>
+                        <button type="button" onClick={() => setShowSearchModal(true)}>Search (Ctrl/Cmd+K)</button>
+                        <button type="button" onClick={() => navigateKnowledge('knowledge', 'project-context-exports')}>Context exports</button>
+                        <button type="button" onClick={() => guardNavigation(() => setSelectedProjectId(null))}>All workspaces</button>
+                      </nav>
+                    </footer>
                   )}
                 </main>
               </>
@@ -1312,6 +1530,43 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                 onClick={() => setShowDownloadModal(false)}
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Global Search / Command Jump Modal */}
+      {currentProject && (
+        <SearchPaletteModal
+          project={currentProject}
+          open={showSearchModal}
+          onClose={() => setShowSearchModal(false)}
+          onSelectTask={openSampleTask}
+          onNavigate={navigateKnowledge}
+        />
+      )}
+
+      {/* In-App Confirmation Modal (replaces native confirm) */}
+      {confirmDialog && (
+        <div className="modal-backdrop" onClick={() => setConfirmDialog(null)} role="dialog" aria-modal="true">
+          <div className="modal-card danger-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>{confirmDialog.title}</h3>
+            </div>
+            <p className="modal-body-text">{confirmDialog.body}</p>
+            <div className="modal-actions-row">
+              <button type="button" className="btn btn-secondary" onClick={() => setConfirmDialog(null)}>Cancel</button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  const action = confirmDialog.onConfirm
+                  setConfirmDialog(null)
+                  action?.()
+                }}
+              >
+                {confirmDialog.confirmLabel || 'Confirm'}
               </button>
             </div>
           </div>

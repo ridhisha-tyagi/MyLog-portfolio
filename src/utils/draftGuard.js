@@ -19,7 +19,24 @@ export function collectUnsavedDiscards() {
 }
 
 export function taskDraft(task) {
-  return { title: task.title, description: task.description || '', acceptance_criteria: (task.acceptance_criteria || []).join('\n'), priority: task.priority || 'normal', due_date: task.due_date || '', work_status: task.work_status || (task.completed ? 'reported_done' : 'planned'), dependencies: task.dependencies || [] }
+  const criteria = task.acceptance_criteria || []
+  const existingChecks = Array.isArray(task.criteria_checks) ? task.criteria_checks : []
+  const criteria_checks = criteria.map((_, idx) => existingChecks[idx] || 'unverified')
+  return {
+    title: task.title,
+    description: task.description || '',
+    acceptance_criteria: criteria.join('\n'),
+    criteria_checks,
+    priority: task.priority || 'normal',
+    due_date: task.due_date || '',
+    work_status: task.work_status || (task.completed ? 'reported_done' : 'planned'),
+    dependencies: task.dependencies || [],
+    decision_ids: task.decision_ids || [],
+    assignee: task.assignee || '',
+    tagsText: (task.tags || []).join(', '),
+    estimate: task.estimate || '',
+    archived: Boolean(task.archived),
+  }
 }
 
 export function briefDraft(project) {

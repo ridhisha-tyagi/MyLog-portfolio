@@ -23,11 +23,14 @@ export default function LillyPetAssistant({
     }
   }, [isOpen, currentProject?.chat_messages, isAnalyzing, activeProposal])
 
+  const pendingProposals = (currentProject?.update_proposals || []).filter(item => item.status === 'pending')
+  const hasPendingProposal = Boolean(activeProposal || pendingProposals.length > 0)
+
   // Context-aware dynamic bubble greeting
   useEffect(() => {
     if (currentProject?.isPrototype) setBubbleVisible(false)
-    if (activeProposal) {
-      setBubbleText(`✨ I proposed updates for ${currentProject?.name || 'your workspace'}! Click to review.`)
+    if (hasPendingProposal) {
+      setBubbleText(`✨ Drafted ${pendingProposals.length || 1} update proposal(s) for ${currentProject?.name || 'your workspace'}! Click to review.`)
       setBubbleVisible(true)
     } else if (currentProject) {
       if (currentProject.blockers && currentProject.blockers.length > 0) {
@@ -38,7 +41,7 @@ export default function LillyPetAssistant({
     } else {
       setBubbleText('Hi, I am Lilly, your assistant!')
     }
-  }, [currentProject?.id, currentProject?.name, currentProject?.blockers?.length, activeProposal])
+  }, [currentProject?.id, currentProject?.name, currentProject?.blockers?.length, activeProposal, pendingProposals.length])
 
   async function handleFormSubmit(e) {
     if (e) e.preventDefault()
@@ -279,7 +282,7 @@ export default function LillyPetAssistant({
               <div className="welcome-text">
                 <p className="welcome-title">Hi! I&apos;m Lilly, your product assistant.</p>
                 <p className="welcome-sub">
-                  Tell me what you built or decided today. I will update your milestones, record ADRs, and track blockers automatically.
+                  Tell me what you built, decided, or got stuck on. I draft reviewable proposals—nothing changes until you approve in Review.
                 </p>
               </div>
             </div>
@@ -290,21 +293,21 @@ export default function LillyPetAssistant({
                 <button
                   type="button"
                   className="chat-chip"
-                  onClick={() => handleQuickPrompt('Finished setting up user authentication and database models.')}
+                  onClick={() => handleQuickPrompt('Finished implementing CSV import validation row numbers.')}
                 >
-                  🚀 Log stage progress
+                  🚀 Draft task progress
                 </button>
                 <button
                   type="button"
                   className="chat-chip"
-                  onClick={() => handleQuickPrompt('Decided to strictly use SQLite/LibSQL for local client-side persistence.')}
+                  onClick={() => handleQuickPrompt('Decided to reject CSV files larger than 2 MB on initial release.')}
                 >
-                  ⚖️ Record ADR decision
+                  ⚖️ Draft ADR decision
                 </button>
                 <button
                   type="button"
                   className="chat-chip"
-                  onClick={() => handleQuickPrompt('Blocked on waiting for external OAuth API credentials.')}
+                  onClick={() => handleQuickPrompt('Blocked on conflicting date format validation errors.')}
                 >
                   ⚠️ Flag a blocker
                 </button>
@@ -339,11 +342,11 @@ export default function LillyPetAssistant({
             )}
 
             {/* Active AI Proposal Card inside Chatbox */}
-            {activeProposal && (
+            {hasPendingProposal && (
               <div className="chatbox-proposal-card">
                 <div className="proposal-card-header">
-                  <span className="proposal-kicker">✨ LILLY PROPOSED CHANGES</span>
-                  <h4>{activeProposal.summary || 'Proposed Workspace State Update'}</h4>
+                  <span className="proposal-kicker">✨ PENDING REVIEW IN INBOX</span>
+                  <h4>{activeProposal?.summary || pendingProposals.at(-1)?.summary || 'Proposed Workspace State Update'}</h4>
                 </div>
 
                 <button type="button" className="btn btn-secondary" onClick={() => {

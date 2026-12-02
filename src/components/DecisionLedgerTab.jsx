@@ -1,6 +1,8 @@
 import { useDraftGuard } from '../utils/draftGuard'
 import { useState } from 'react'
 import { DecisionHistory } from './PrototypeCompletion'
+import { projectTasks, WORK_STATES } from '../prototype/workspace'
+import { taskEvidence } from '../prototype/continuity'
 
 export default function DecisionLedgerTab({
   projectDecisions,
@@ -16,12 +18,14 @@ export default function DecisionLedgerTab({
   handleSaveEditDecision,
   handleDeleteDecision,
   sampleProject,
+  onOpenTask,
 }) {
   const original = projectDecisions.find(item => item.id === editingDecisionId)
   const dirty = Boolean(editingDecisionId && original && ['title', 'decision', 'reasoning', 'status'].some(key => (editDecisionForm[key] || '') !== (original[key] || ''))) || Boolean(isAddingDecision && (newDecisionForm.title || newDecisionForm.decision || newDecisionForm.reasoning))
   useDraftGuard(dirty, () => { setEditingDecisionId(null); setIsAddingDecision(false); setNewDecisionForm({ title: '', decision: '', reasoning: '', status: 'active' }) })
   const [filter, setFilter] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const linkedTasksPool = sampleProject ? projectTasks(sampleProject) : []
 
   const filteredDecisions = projectDecisions.filter((dec) => {
     if (filter !== 'all' && dec.status !== filter) return false
@@ -286,10 +290,33 @@ export default function DecisionLedgerTab({
 
                 {dec.reasoning && (
                   <div className="adr-section reasoning">
-                    <span className="adr-section-label">CONTEXT & RATIONALE:</span>
+                    <span className="adr-section-label">CONTEXT &amp; RATIONALE:</span>
                     <p className="adr-text secondary">{dec.reasoning}</p>
                   </div>
                 )}
+
+                {sampleProject && (() => {
+                  const linked = linkedTasksPool.filter(task => (task.decision_ids || []).includes(dec.id))
+                  return (
+                    <div className="adr-section">
+                      <span className="adr-section-label">LINKED TASKS &amp; EVIDENCE:</span>
+                      {linked.length ? (
+                        <ul className="prototype-work-list" style={{ marginTop: '6px' }}>
+                          {linked.map(task => (
+                            <li key={task.id}>
+                              {onOpenTask
+                                ? <button type="button" onClick={() => onOpenTask(task.id)}>{task.title}</button>
+                                : <strong>{task.title}</strong>}
+                              <span>{WORK_STATES[task.work_status] || 'Not started'} · {taskEvidence(sampleProject, task.id).label}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="adr-text secondary">No tasks linked yet. Link this ADR inside any task’s detail view.</p>
+                      )}
+                    </div>
+                  )
+                })()}
               </div>
             </article>
           )

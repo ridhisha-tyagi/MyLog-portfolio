@@ -138,7 +138,7 @@ export default function QuickLogModal({
             <div className="quick-tab-pane">
               <h3>Log Daily Update via AI Assistant</h3>
               <p className="spec-desc-sub">
-                Type what you worked on, decided, or are stuck on. Lilly will parse and structure tasks and decisions automatically.
+                Type what you worked on, decided, or are stuck on. Lilly will draft reviewable changes—nothing mutates your plan until you approve in Review.
               </p>
               <textarea
                 className="spec-textarea"
@@ -146,7 +146,7 @@ export default function QuickLogModal({
                 rows={4}
                 value={dailyUpdate}
                 onChange={(e) => setDailyUpdate(e.target.value)}
-                placeholder="e.g., Completed the SQLite migration, decided to standardize on REST API, but stuck on CORS header issue…"
+                placeholder="e.g., Finished CSV row validation, decided to limit CSV imports to 2 MB, blocked on date format rule…"
               />
               <div className="quick-modal-actions">
                 <button type="button" className="btn-secondary" onClick={onClose}>

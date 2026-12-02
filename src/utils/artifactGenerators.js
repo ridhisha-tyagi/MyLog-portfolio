@@ -82,7 +82,7 @@ Open questions:\n${list(project.open_questions || [])}
 ## Selected task (${task.id})
 Outcome: ${task.description || 'Not recorded.'}
 Work status: ${task.work_status || 'planned'} (recorded progress, separate from evidence)
-Priority: ${task.priority || 'normal'} · Due: ${task.due_date || 'Not set'}
+Priority: ${task.priority || 'normal'}${task.estimate ? ` · Estimate: ${task.estimate}` : ''}${task.assignee ? ` · Assignee: ${task.assignee}` : ''} · Due: ${task.due_date || 'Not set'}${task.tags?.length ? ` · Tags: ${task.tags.join(', ')}` : ''}
 Acceptance criteria:\n${list(task.acceptance_criteria || [])}
 Subtasks (manual progress only):\n${list((task.subtasks || []).map(item => `${item.title}: ${item.completed ? 'Checked' : 'Outstanding'}`))}
 Dependencies:\n${list((task.dependencies || []).map(id => { const dependency = tasks.find(item => item.id === id); return dependency ? `${dependency.title} (${id}): ${dependency.work_status || 'planned'}` : `Missing task: ${id}` }))}
@@ -122,144 +122,208 @@ Paste this Markdown into your ${target} conversation manually; it does not confi
 
 /**
  * AI Artifact Generators for MyLog
- * Produces production-ready context files for Cursor, Claude, Windsurf, Copilot, and PRDs.
+ * Produces project-specific context files for Cursor, Claude, Codex/Agents, PRDs, and ADRs.
  */
 
-export function generateCursorRules(project) {
+export function estimateTokens(text) {
+  const value = String(text || '')
+  return value ? Math.max(1, Math.ceil(value.length / 4)) : 0
+}
+
+export function generateCursorRules(project, options = {}) {
   if (!project) return ''
+  const { includeScope = true, includeDecisions = true, includeOpenQuestions = true } = options
 
-  const approvedRules = project.rules || [
-    'Always use TypeScript and React with functional components and hooks.',
-    'Follow anti-AI slop principles: no generic capsules, clear typographic hierarchy.',
-    'Persist all user state to the project database; avoid orphaned transient state.',
-  ]
+  const approvedRules = (project.rules && project.rules.length > 0)
+    ? project.rules
+    : ['No explicit technical rules recorded yet — confirm constraints in Knowledge before editing.']
 
-  const inScope = project.inScope || [
-    'Core responsive workspace UI with project switching',
-    'AI context rule generator (.cursorrules, CLAUDE.md, PRD)',
-    'ADR decision ledger and historical change log',
-  ]
+  const inScope = (project.inScope && project.inScope.length > 0)
+    ? project.inScope
+    : ['No in-scope items defined yet — review the Product Definition in Knowledge.']
 
-  const outOfScope = project.outOfScope || [
-    'Third-party cloud telemetry or advertising analytics',
-    'Complex multi-tenant billing models',
-  ]
+  const outOfScope = (project.outOfScope && project.outOfScope.length > 0)
+    ? project.outOfScope
+    : ['No strict non-goals recorded yet.']
 
   const activeDecisions = (project.decisions || [])
     .filter((d) => d.status === 'active')
-    .map((d) => `- [ADR] ${d.title}: ${d.decision}`)
+    .map((d) => `- [ADR] ${d.title}: ${d.decision}${d.reasoning ? ` (Rationale: ${d.reasoning})` : ''}`)
     .join('\n')
 
-  return `# Cursor AI Rules & Project Guardrails
+  const openQuestions = (project.open_questions || []).map((q) => `- ${q}`).join('\n')
+
+  const sections = [
+    `# Cursor AI Rules & Project Guardrails
 # Workspace: ${project.name}
-# Generated: ${new Date().toISOString()}
+# Phase: ${project.phase || 'Active'}
+# Repository: ${project.integrations?.github?.repository || project.repository?.name || 'Not connected'}
 
-## Core Invariants & Tech Stack
-- Project Name: ${project.name}
-- Description: ${project.description || 'Modern developer cockpit and documentation engine.'}
-- Primary Runtime: Vite + React SPA, Express full-stack API, LibSQL/SQLite
-- Styling: High-contrast developer theme, Tailwind CSS utilities
+## Project Context
+- Summary: ${project.description || 'Not recorded yet.'}
+- Problem: ${project.problem || 'Not recorded yet.'}
+- Intended User: ${project.target_user || 'Not recorded yet.'}
+- Desired Outcome: ${project.outcome || 'Not recorded yet.'}
 
-## Strict Architectural Rules
-${approvedRules.map((r, i) => `${i + 1}. ${r}`).join('\n')}
+## Strict Architectural Rules & Constraints
+${approvedRules.map((r, i) => `${i + 1}. ${r}`).join('\n')}`,
+  ]
 
-## Scope Guardrails (NEVER violate without explicit approval)
+  if (includeScope) {
+    sections.push(`## Scope Guardrails (NEVER violate without explicit owner approval)
 ### In-Scope (Authorized features):
 ${inScope.map((s) => `- ${s}`).join('\n')}
 
 ### Strict Out-of-Scope (Non-Goals):
-${outOfScope.map((s) => `- ${s}`).join('\n')}
+${outOfScope.map((s) => `- ${s}`).join('\n')}`)
+  }
 
-## Active Architecture Decisions (ADRs)
-${activeDecisions || '- No active ADRs recorded yet.'}
+  if (includeDecisions) {
+    sections.push(`## Active Architecture Decisions (ADRs)
+${activeDecisions || '- No active ADRs recorded yet.'}`)
+  }
 
-## Code Generation Guidelines
-1. Do not introduce new third-party dependencies without checking package.json first.
-2. Keep all state operations reactive and handle optimistic UI updates safely.
-3. Every newly created API route must follow the REST conventions established in server.ts.
-`
+  if (includeOpenQuestions) {
+    sections.push(`## Unresolved Questions (Do NOT invent answers)
+${openQuestions || '- None recorded.'}`)
+  }
+
+  return `${sections.join('\n\n')}\n`
 }
 
-export function generateClaudeMd(project) {
+export function generateClaudeMd(project, options = {}) {
   if (!project) return ''
+  const { includeScope = true, includeDecisions = true, includeBlockers = true, includeOpenQuestions = true } = options
 
   const stages = (project.stages || [])
     .map((s, idx) => {
       const tasks = (s.milestones || [])
         .flatMap((m) => m.tasks || [])
-        .map((t) => `    * [${t.completed ? 'x' : ' '}] ${t.title}`)
+        .map((t) => {
+          const ev = taskEvidence(project, t.id)
+          const status = t.work_status || (t.completed ? 'reported_done' : 'planned')
+          return `    * [${t.completed ? 'x' : ' '}] ${t.title} (${status}; ${ev.label})`
+        })
         .join('\n')
       return `- Stage ${idx + 1}: ${s.name} (${s.complete ? 'COMPLETE' : 'IN PROGRESS'})\n${tasks || '    * (No tasks)'}`
     })
     .join('\n')
 
-  return `# CLAUDE.md - Memory & Architectural Context
+  const sections = [
+    `# CLAUDE.md - Memory & Architectural Context
 # Project: ${project.name}
 
 ## Project Overview
-${project.description || 'Living development documentation and AI monitor.'}
+${project.description || 'Living development documentation and project memory.'}
+${project.problem ? `\n- **Problem:** ${project.problem}` : ''}${project.target_user ? `\n- **Intended user:** ${project.target_user}` : ''}${project.outcome ? `\n- **Desired outcome:** ${project.outcome}` : ''}`,
+  ]
 
-## Development Roadmap & Status
-${stages || '- No milestones planned yet.'}
+  if (includeScope) {
+    sections.push(`## Scope & Constraints
+### In Scope
+${(project.inScope || []).map((item) => `- ${item}`).join('\n') || '- Not defined yet.'}
 
-## Important Decisions & Rationale
-${(project.decisions || []).map((d) => `### ${d.title} (${d.status || 'active'})\n**Decision:** ${d.decision}\n**Reasoning:** ${d.reasoning || 'N/A'}\n`).join('\n') || 'None recorded yet.'}
+### Out of Scope
+${(project.outOfScope || []).map((item) => `- ${item}`).join('\n') || '- Not defined yet.'}
 
-## Known Technical Blockers
-${(project.blockers || []).map((b) => `- ⚠️ ${b.description}${b.resolution_needed ? ` (Resolution needed: ${b.resolution_needed})` : ''}`).join('\n') || '- All systems operational. Zero active blockers.'}
+### Technical Rules
+${(project.rules || []).map((item) => `- ${item}`).join('\n') || '- Not defined yet.'}`)
+  }
 
-## Verification Commands
-- Check compilation: \`npm run build\`
-- Start local environment: \`npm run dev\`
-`
+  sections.push(`## Development Roadmap & Verification Status
+${stages || '- No milestones planned yet.'}`)
+
+  if (includeDecisions) {
+    sections.push(`## Important Decisions & Rationale
+${(project.decisions || []).map((d) => `### ${d.title} (${d.status || 'active'})\n**Decision:** ${d.decision}\n**Reasoning:** ${d.reasoning || 'N/A'}\n`).join('\n') || 'None recorded yet.'}`)
+  }
+
+  if (includeBlockers) {
+    sections.push(`## Known Technical Blockers
+${(project.blockers || []).map((b) => `- ${b.description}${b.resolution_needed ? ` (Resolution needed: ${b.resolution_needed})` : ''}`).join('\n') || '- Zero active blockers recorded.'}`)
+  }
+
+  if (includeOpenQuestions && (project.open_questions || []).length) {
+    sections.push(`## Open Questions\n${project.open_questions.map((q) => `- ${q}`).join('\n')}`)
+  }
+
+  return `${sections.join('\n\n')}\n`
 }
 
-export function generateAgentsMd(project) {
+export function generateAgentsMd(project, options = {}) {
   if (!project) return ''
+  const { includeScope = true, includeBlockers = true, includeOpenQuestions = true } = options
+  const tasks = (project.stages || []).flatMap((s) => (s.milestones || []).flatMap((m) => m.tasks || []))
+  const conflicts = tasks.flatMap((t) => taskEvidence(project, t.id).conflicts.map((c) => `- ${t.title}: ${c}`))
 
-  return `# AGENTS.md - Multi-Agent Coordination Manifest
+  const sections = [
+    `# AGENTS.md - Coding Agent Context & Guardrails
 # Workspace: ${project.name}
+# Repository: ${project.integrations?.github?.repository || project.repository?.name || 'Not connected'} (${project.repository?.head || 'no commit'})
 
-## Role: Lead Architect Agent
-- Responsible for maintaining technical boundaries and checking PRD scope compliance.
-- In-Scope items: ${(project.inScope || []).join(', ') || 'Core app capabilities'}.
-- Reject any user prompts attempting to build out-of-scope items: ${(project.outOfScope || []).join(', ') || 'N/A'}.
+## Role & Boundaries
+- MyLog stores project memory externally; do not treat completion claims as test verification.${includeScope ? `
+- In-Scope items: ${(project.inScope || []).join('; ') || 'Not defined yet.'}
+- Out-of-Scope (do not implement): ${(project.outOfScope || []).join('; ') || 'None specified.'}` : ''}
+- Constraints: ${(project.rules || []).join('; ') || 'None specified.'}
 
-## Role: Test & Quality Sentinel
-- Ensure build compiles cleanly without TypeScript or bundler errors.
-- Verify all database operations adhere to schema migrations.
+## Evidence & Conflicts Requiring Review
+${conflicts.length ? conflicts.join('\n') : '- No conflicting completion claims and test failures detected.'}`,
+  ]
 
-## Current Project Metrics
+  if (includeBlockers) {
+    sections.push(`## Current Project Metrics
 - Total Stages: ${project.stages?.length || 0}
 - Completed Stages: ${project.stages?.filter((s) => s.complete)?.length || 0}
-- Active Architecture Decisions: ${project.decisions?.length || 0}
-- Active Technical Blockers: ${project.blockers?.length || 0}
-`
+- Active Architecture Decisions: ${(project.decisions || []).filter((d) => d.status === 'active').length}
+- Active Technical Blockers: ${project.blockers?.length || 0}`)
+  }
+
+  if (includeOpenQuestions && (project.open_questions || []).length) {
+    sections.push(`## Open Questions\n${project.open_questions.map((q) => `- ${q}`).join('\n')}`)
+  }
+
+  return `${sections.join('\n\n')}\n`
 }
 
-export function generatePrd(project) {
+export function generatePrd(project, options = {}) {
   if (!project) return ''
+  const { includeScope = true, includeOpenQuestions = true } = options
 
-  return `# Product Requirement Document (PRD)
+  const sections = [
+    `# Product Requirement Document (PRD)
 # Project: ${project.name}
-**Version:** 1.0.0
-**Last Updated:** ${new Date().toLocaleDateString()}
+**Phase:** ${project.phase || 'Planning'}
+**Client / Group:** ${project.client || 'Personal workspace'}
 
 ## 1. Executive Summary
-${project.description || 'A unified product development log, living documentation cockpit, and AI tool integration suite.'}
+${project.description || 'No project summary recorded yet.'}
 
-## 2. In-Scope Requirements
-${(project.inScope || ['Core responsive UI', 'SQLite persistence', 'AI rule generator', 'ADR ledger']).map((item) => `- [x] ${item}`).join('\n')}
+- **Problem:** ${project.problem || 'Not defined yet.'}
+- **Intended User:** ${project.target_user || 'Not defined yet.'}
+- **Desired Outcome:** ${project.outcome || 'Not defined yet.'}`,
+  ]
+
+  if (includeScope) {
+    sections.push(`## 2. In-Scope Requirements
+${(project.inScope || []).map((item) => `- [x] ${item}`).join('\n') || '- None recorded yet.'}
 
 ## 3. Strict Non-Goals (Out of Scope)
-${(project.outOfScope || ['Third-party analytics tracking', 'Complex multi-tenant billing']).map((item) => `- [ ] ${item}`).join('\n')}
+${(project.outOfScope || []).map((item) => `- [ ] ${item}`).join('\n') || '- None recorded yet.'}`)
+  }
 
-## 4. Architectural Invariants
-${(project.rules || ['TypeScript standard conventions', 'Zero-pill metadata typography', 'Full responsive support']).map((rule, idx) => `${idx + 1}. ${rule}`).join('\n')}
+  sections.push(`## 4. Constraints & Architectural Invariants
+${(project.rules || []).map((rule, idx) => `${idx + 1}. ${rule}`).join('\n') || '1. No rules recorded yet.'}`)
 
-## 5. Milestone Breakdown
-${(project.stages || []).map((s, idx) => `### Stage ${idx + 1}: ${s.name}\n- Status: ${s.complete ? 'Completed' : 'Pending'}\n- Tasks: ${s.milestones?.flatMap((m) => m.tasks || []).length || 0} items`).join('\n\n')}
-`
+  if (includeOpenQuestions) {
+    sections.push(`## 5. Open Questions
+${(project.open_questions || []).map((q) => `- ${q}`).join('\n') || '- No open questions recorded.'}`)
+  }
+
+  sections.push(`## 6. Milestone Breakdown
+${(project.stages || []).map((s, idx) => `### Stage ${idx + 1}: ${s.name}\n- Status: ${s.complete ? 'Completed' : 'In Progress'}\n- Tasks: ${s.milestones?.flatMap((m) => m.tasks || []).length || 0} items`).join('\n\n') || 'No stages planned yet.'}`)
+
+  return `${sections.join('\n\n')}\n`
 }
 
 export function generateDecisionsMarkdown(project) {
@@ -285,5 +349,27 @@ ${d.reasoning || 'No specific rationale provided.'}
 
 ---
 `).join('\n')}
+`
+}
+
+export function generateReleaseChangelog(project) {
+  if (!project) return ''
+  const tasks = (project.stages || []).flatMap(s => (s.milestones || []).flatMap(m => m.tasks || []))
+  const shippedTasks = tasks.filter(t => t.work_status === 'accepted_done' || t.completed)
+  const closedBugs = (project.bugs || []).filter(b => b.status === 'closed')
+  const activeDecisions = (project.decisions || []).filter(d => d.status === 'active')
+  const today = new Intl.DateTimeFormat('sv-SE').format()
+
+  return `# Release Changelog · ${project.name}
+Generated: ${today} · Phase: ${project.phase || 'Active'}
+
+## Accepted & Shipped Work (${shippedTasks.length})
+${shippedTasks.length ? shippedTasks.map(t => `- ${t.title}${t.assignee ? ` (${t.assignee})` : ''}${t.tags?.length ? ` [${t.tags.join(', ')}]` : ''}`).join('\n') : '- No owner-accepted tasks recorded yet.'}
+
+## Resolved Bugs (${closedBugs.length})
+${closedBugs.length ? closedBugs.map(b => `- ${b.title} (${b.severity} severity)`).join('\n') : '- No closed bugs recorded yet.'}
+
+## Active Architectural Decisions (${activeDecisions.length})
+${activeDecisions.length ? activeDecisions.map(d => `- ${d.title}: ${d.decision}`).join('\n') : '- No active decisions recorded.'}
 `
 }

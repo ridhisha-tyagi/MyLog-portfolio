@@ -1,4 +1,5 @@
 import { pendingReviews } from '../prototype/reviews'
+import { completenessGuidance, sessionDeltaDigest } from '../prototype/readiness'
 import { canSavePlanningFields } from '../utils/planningCapabilities'
 import { briefDraft, useDraftGuard } from '../utils/draftGuard'
 import { useState } from 'react'
@@ -39,6 +40,11 @@ export default function ProjectOverview({ project, onSave, onOpenTask, onNavigat
   const staleDocuments = (project.documents || []).filter(document => documentFreshness(project, document).startsWith('Review needed'))
   const next = pending.find(task => taskReadiness(task, tasks).length === 0) || pending[0]
   const reviewCount = pendingReviews(project).length
+  const githubConnected = Boolean(project.integrations?.github?.authorized)
+  const codexConnected = Boolean(project.integrations?.codex?.connected)
+  const guidanceItems = sample ? completenessGuidance(project) : []
+  const missingIssues = guidanceItems.flatMap(group => group.issues.map(issue => ({ target: group.target, issue })))
+  const deltaDigest = sample ? sessionDeltaDigest(project) : null
   const [draft, setDraft] = useState({})
   useDraftGuard(editing && JSON.stringify(draft) !== JSON.stringify(briefDraft(project)), () => setEditing(false))
   function editBrief() { setDraft(briefDraft(project)); setEditing(true); setNotice(''); setError('') }
@@ -65,9 +71,38 @@ export default function ProjectOverview({ project, onSave, onOpenTask, onNavigat
       <div><strong>{project.blockers.length}</strong><span>Recorded blockers</span></div>
       {sample && <div><strong>{project.open_questions.length}</strong><span>Open questions</span></div>}
     </div>
-    {sample && <><p className="prototype-clock">Sample date: {SAMPLE_DATE} · Asia/Calcutta · date-only deadlines. No live reminders or test evidence yet.</p>
+    {sample && <><p className="prototype-clock">Sample date: {SAMPLE_DATE} · GitHub (simulated read-only): {githubConnected ? project.repository?.name || project.integrations.github.repository : 'Not connected'} · Codex (simulated): {codexConnected ? 'Paired' : 'Not paired'}.</p>
+    {deltaDigest && (
+      <div className="prototype-panel prototype-note">
+        <strong>Since your last coding session</strong>
+        <p>
+          {deltaDigest.latestSession
+            ? `Last session: "${deltaDigest.latestSession.objective}" (${deltaDigest.latestSession.status || 'recorded'}).`
+            : 'No coding session logged yet.'}
+          {' '}
+          {deltaDigest.newCommits.length} commit(s) · {deltaDigest.failedTests.length} current-commit test failure(s) · {deltaDigest.unacceptedClaims.length} unaccepted completion claim(s) · {deltaDigest.openBugs.length} open bug(s).
+        </p>
+        {deltaDigest.latestSession?.remaining_work && (
+          <p><strong>Remaining from last session:</strong> {deltaDigest.latestSession.remaining_work}</p>
+        )}
+        <div className="prototype-inline-actions">
+          <button type="button" className="btn btn-secondary" onClick={() => onNavigate('activity', 'sample-evidence-blockers')}>Inspect claims vs. tests</button>
+          <button type="button" className="btn btn-secondary" onClick={() => onNavigate('knowledge', 'project-context-exports')}>Resume with handoff</button>
+        </div>
+      </div>
+    )}
+    <div className="prototype-panel prototype-note">
+      <strong>MyLog workflow loop · Plan → Build → Observe → Review → Resume</strong>
+      <p>1. Define what you are building and what is missing · 2. Connect read-only GitHub &amp; Codex sources · 3. Inspect commits vs. test evidence · 4. Approve proposals in Review · 5. Export task or project context.</p>
+      <div className="prototype-inline-actions">
+        <button type="button" className="btn btn-secondary" onClick={() => onNavigate('knowledge', 'knowledge-definition')}>1. Definition &amp; scope</button>
+        <button type="button" className="btn btn-secondary" onClick={() => onNavigate('activity', 'sample-source-connections')}>2–3. Sources &amp; evidence</button>
+        <button type="button" className="btn btn-secondary" onClick={() => onNavigate('review')}>4. Review inbox ({reviewCount})</button>
+        <button type="button" className="btn btn-secondary" onClick={() => onNavigate('knowledge', 'project-context-exports')}>5. Context exports</button>
+      </div>
+    </div>
     <div className="prototype-panel prototype-note"><strong>{reviewCount} pending review(s) · {project.bugs.filter(item => item.status !== 'closed').length} unresolved bug(s)</strong><p>{project.activity.at(-1)?.summary || 'No development activity recorded.'}</p><button className="btn btn-secondary" onClick={() => onNavigate('review')}>Open review inbox →</button></div>
-    {!!staleDocuments.length && <div className="prototype-panel prototype-note"><strong>{staleDocuments.length} document(s) need review</strong><p>{staleDocuments.map(document => document.title).join(', ')} — linked records have changed. Approved documents remain unchanged until you review an update.</p><button className="btn btn-secondary" onClick={() => onNavigate('knowledge', 'sample-documents')}>Review documents & proposals →</button></div>}
+    {!!staleDocuments.length && <div className="prototype-panel prototype-note"><strong>{staleDocuments.length} document(s) need review</strong><p>{staleDocuments.map(document => document.title).join(', ')} — linked records have changed. Approved documents remain unchanged until you review an update.</p><button className="btn btn-secondary" onClick={() => onNavigate('knowledge', 'sample-documents')}>Review documents &amp; proposals →</button></div>}
     <div className="prototype-overview-grid">
       <article className="prototype-panel">
         <div className="prototype-card-heading"><span className="spec-tag">PROJECT BRIEF</span><h3>What are we trying to change?</h3></div>
@@ -80,17 +115,33 @@ export default function ProjectOverview({ project, onSave, onOpenTask, onNavigat
         <div className="prototype-actions">{next && <button className="btn btn-primary" onClick={() => onOpenTask(next.id)}>Inspect next work →</button>}</div>
       </article>
       <article className="prototype-panel">
-        <div className="prototype-card-heading"><span className="spec-tag">UPCOMING & OVERDUE</span><h3>Your dates, kept visible</h3></div>
+        <div className="prototype-card-heading"><span className="spec-tag">UPCOMING &amp; OVERDUE</span><h3>Your dates, kept visible</h3></div>
         <div className="prototype-card-body">{pending.some(task => task.due_date) ? <ul className="prototype-work-list">{[...pending].filter(t => t.due_date).sort((a,b) => a.due_date.localeCompare(b.due_date)).map(task => <li key={task.id}><button onClick={() => onOpenTask(task.id)}>{task.title}</button><span>{task.due_date} · {isOverdue(task) ? 'Overdue' : 'Upcoming'} · {WORK_STATES[task.work_status] || 'Not started'}</span></li>)}</ul> : <p>No due dates set. Scheduling is optional.</p>}</div>
         <div aria-hidden="true" />
       </article>
       <article className="prototype-panel">
-        <div className="prototype-card-heading"><span className="spec-tag">QUESTIONS & GUARDRAILS</span><h3>Keep uncertainty explicit</h3></div>
+        <div className="prototype-card-heading"><span className="spec-tag">QUESTIONS &amp; GUARDRAILS</span><h3>Keep uncertainty explicit</h3></div>
         <div className="prototype-card-body">{project.open_questions.length ? <ul>{project.open_questions.map((q,i) => <li key={i}>{q}</li>)}</ul> : <p>No open questions recorded. This is not proof that every requirement is settled.</p>}<p>Capture an answer when you decide it. MyLog will not invent one.</p></div>
         <div className="prototype-actions"><button className="btn btn-secondary" onClick={() => onNavigate('decisions')}>View decisions</button><button className="btn btn-secondary" onClick={() => onNavigate('monitor')}>Inspect blockers</button></div>
       </article>
     </div>
-    <div className="prototype-panel prototype-note"><strong>What’s not observed yet</strong><p>No integration is connected in this sample. The development monitor contains simulated sessions, repository events and test evidence. Meeting action suggestions require your approval. Task progress is a manual record, not verified evidence.</p></div>
+    <div className="prototype-panel prototype-note">
+      <strong>What is missing or unverified ({missingIssues.length})</strong>
+      {missingIssues.length ? (
+        <ul>
+          {missingIssues.slice(0, 6).map((entry, idx) => (
+            <li key={`${entry.target}-${idx}`}>{entry.issue}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>Core brief, scope, source connection, and verification checks look filled in for this sample.</p>
+      )}
+      <p>Automatic capture has limits: git commits show code changes, agent reports claim completion, and tests verify only what they cover. Review disagreements before accepting tasks done.</p>
+      <div className="prototype-inline-actions">
+        {!githubConnected && <button type="button" className="btn btn-primary" onClick={() => onNavigate('activity', 'sample-source-connections')}>Connect read-only GitHub →</button>}
+        <button type="button" className="btn btn-secondary" onClick={() => onNavigate('plan')}>Open roadmap &amp; checks</button>
+      </div>
+    </div>
     </>}
     {!sample && <div className="prototype-overview-grid">
       <article className="prototype-panel"><h3>Project brief</h3><p>{project.description || "Add a summary of what this project should achieve."}</p>{project.problem && <p>Problem: {project.problem}</p>}{project.target_user && <p>Intended user: {project.target_user}</p>}{project.outcome && <p>Desired outcome: {project.outcome}</p>}</article>

@@ -83,8 +83,8 @@ export default function Sidebar({
                 {tab.icon}
               </span>
               {!isCollapsed && <span className="tab-label">{tab.label}</span>}
-              {!isCollapsed && typeof tab.count === 'number' && tab.count > 0 && (
-                <span className={`tab-badge ${tab.isDanger ? 'badge-danger' : ''}`}>
+              {typeof tab.count === 'number' && tab.count > 0 && (
+                <span className={`tab-badge ${isCollapsed ? 'is-compact' : ''}`} aria-label={`${tab.count} pending`}>
                   {tab.count}
                 </span>
               )}

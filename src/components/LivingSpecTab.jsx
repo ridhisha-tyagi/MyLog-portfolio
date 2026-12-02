@@ -90,34 +90,15 @@ function SampleLivingSpec({
   sourceNoteId,
   onOpenTask,
   onNavigate,
+  section = 'all',
 }) {
-  const [inScopeItems, setInScopeItems] = useState(
-    currentProject?.inScope || [
-      'Core responsive UI with workspace navigation',
-      'Local SQLite & LibSQL persistent database',
-      'AI context & .cursorrules generation engine',
-      'Decision ledger and historical audit logs',
-    ]
-  )
+  const inScopeItems = Array.isArray(currentProject?.inScope) ? currentProject.inScope : []
   const [newInScope, setNewInScope] = useState('')
 
-  const [outOfScopeItems, setOutOfScopeItems] = useState(
-    currentProject?.outOfScope || [
-      'Third-party cloud monetization or advertising tracking',
-      'Complex multi-tenant billing portals',
-      'Unreviewed external CSS frameworks or heavy runtime wrappers',
-    ]
-  )
+  const outOfScopeItems = Array.isArray(currentProject?.outOfScope) ? currentProject.outOfScope : []
   const [newOutOfScope, setNewOutOfScope] = useState('')
 
-  const [techRules, setTechRules] = useState(
-    currentProject?.rules || [
-      'Frontend must use React functional components with clean hooks.',
-      'Styling adheres to Tailwind CSS with deep dark/light posture.',
-      'Backend routes are mounted in server.ts with SQLite persistence.',
-      'Zero mock stubs: all buttons must trigger real state mutations.',
-    ]
-  )
+  const techRules = Array.isArray(currentProject?.rules) ? currentProject.rules : []
   const [newRule, setNewRule] = useState('')
   const [copyNotice, setCopyNotice] = useState(false)
 
@@ -125,14 +106,12 @@ function SampleLivingSpec({
     e.preventDefault()
     if (!newInScope.trim()) return
     const items = [...inScopeItems, newInScope.trim()]
-    setInScopeItems(items)
     onScopeChange?.({ inScope: items })
     setNewInScope('')
   }
 
   function removeInScope(idx) {
     const items = inScopeItems.filter((_, i) => i !== idx)
-    setInScopeItems(items)
     onScopeChange?.({ inScope: items })
   }
 
@@ -140,14 +119,12 @@ function SampleLivingSpec({
     e.preventDefault()
     if (!newOutOfScope.trim()) return
     const items = [...outOfScopeItems, newOutOfScope.trim()]
-    setOutOfScopeItems(items)
     onScopeChange?.({ outOfScope: items })
     setNewOutOfScope('')
   }
 
   function removeOutOfScope(idx) {
     const items = outOfScopeItems.filter((_, i) => i !== idx)
-    setOutOfScopeItems(items)
     onScopeChange?.({ outOfScope: items })
   }
 
@@ -155,14 +132,12 @@ function SampleLivingSpec({
     e.preventDefault()
     if (!newRule.trim()) return
     const items = [...techRules, newRule.trim()]
-    setTechRules(items)
     onScopeChange?.({ rules: items })
     setNewRule('')
   }
 
   function removeRule(idx) {
     const items = techRules.filter((_, i) => i !== idx)
-    setTechRules(items)
     onScopeChange?.({ rules: items })
   }
 
@@ -170,25 +145,29 @@ function SampleLivingSpec({
     const text = `PROJECT SPECIFICATION: ${currentProject.name}
 ${currentProject.isPrototype ? currentProject.description : projectDescInput}
 
+PROBLEM: ${currentProject.problem || 'Not defined yet'}
+INTENDED USER: ${currentProject.target_user || 'Not defined yet'}
+DESIRED OUTCOME: ${currentProject.outcome || 'Not defined yet'}
+
 IN-SCOPE:
-${inScopeItems.map((s) => `- ${s}`).join('\n')}
+${inScopeItems.map((s) => `- ${s}`).join('\n') || '- None recorded yet'}
 
 STRICT NON-GOALS (OUT-OF-SCOPE):
-${outOfScopeItems.map((s) => `- ${s}`).join('\n')}
+${outOfScopeItems.map((s) => `- ${s}`).join('\n') || '- None recorded yet'}
 
 TECHNICAL RULES:
-${techRules.map((r, i) => `${i + 1}. ${r}`).join('\n')}
+${techRules.map((r, i) => `${i + 1}. ${r}`).join('\n') || '1. None recorded yet'}
 `
-    navigator.clipboard.writeText(text).then(() => {
+    navigator.clipboard?.writeText(text).then(() => {
       setCopyNotice(true)
       setTimeout(() => setCopyNotice(false), 2000)
-    })
+    }).catch(() => {})
   }
 
   return (
     <div className="tab-pane living-spec-pane">
       {currentProject.isPrototype && <p>Current definition and scope. Edit the project summary, audience and outcome from Overview; approved documents are reviewed snapshots.</p>}
-      {currentProject.isPrototype && <MeetingNotes sourceNoteId={sourceNoteId} project={currentProject} onChange={onFollowupChange} onOpenTask={onOpenTask}/>}
+      {currentProject.isPrototype && section === 'all' && <MeetingNotes sourceNoteId={sourceNoteId} project={currentProject} onChange={onFollowupChange} onOpenTask={onOpenTask}/>}
       {/* Pane Banner */}
       <div id="knowledge-definition" className="spec-banner">
         <div>
@@ -211,18 +190,26 @@ ${techRules.map((r, i) => `${i + 1}. ${r}`).join('\n')}
       {/* Product Summary / Objective */}
       <div className="spec-card">
         <div className="spec-card-head">
-          <h3>1. Executive Summary & Vision</h3>
-          <span className="spec-field-hint">{currentProject.isPrototype ? 'Current project definition · edit from Overview' : 'Auto-saves on blur'}</span>
+          <h3>1. Executive Summary &amp; Vision</h3>
+          <button type="button" className="btn btn-secondary" onClick={() => onNavigate?.('overview')}>Edit brief in Overview</button>
         </div>
         <textarea
           className="spec-textarea"
           rows={3}
           readOnly={currentProject.isPrototype}
-          value={currentProject.isPrototype ? currentProject.description : projectDescInput}
+          value={currentProject.isPrototype ? (currentProject.description || '') : projectDescInput}
           onChange={(e) => setProjectDescInput(e.target.value)}
           onBlur={() => handleCommitProjectDescription(projectDescInput)}
           placeholder="Describe the product definition, target user problem, and core value proposition…"
         />
+        <dl className="prototype-definition" style={{ marginTop: '12px' }}>
+          <dt>Problem</dt>
+          <dd>{currentProject.problem || 'Not defined yet — edit the brief in Overview.'}</dd>
+          <dt>Intended user</dt>
+          <dd>{currentProject.target_user || 'Not defined yet — edit the brief in Overview.'}</dd>
+          <dt>Desired outcome</dt>
+          <dd>{currentProject.outcome || 'Not defined yet — edit the brief in Overview.'}</dd>
+        </dl>
       </div>
 
       {/* Scope Boundaries: In-Scope vs Out-of-Scope */}
@@ -342,7 +329,7 @@ ${techRules.map((r, i) => `${i + 1}. ${r}`).join('\n')}
         <form onSubmit={addRule} className="spec-add-form">
           <input
             className="spec-input"
-            placeholder="+ Add architecture rule (e.g., SQLite via LibSQL only)…"
+            placeholder="+ Add architecture rule (e.g., MyLog never edits connected repo files)…"
             value={newRule}
             onChange={(e) => setNewRule(e.target.value)}
           />

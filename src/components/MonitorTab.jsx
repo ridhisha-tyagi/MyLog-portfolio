@@ -1,4 +1,5 @@
-import DevelopmentContinuity, { TaskEvidence } from './DevelopmentContinuity'
+import { useEffect, useState } from 'react'
+import DevelopmentContinuity, { SampleSourceConnections, TaskEvidence } from './DevelopmentContinuity'
 import { projectTasks } from '../prototype/workspace'
 import PrototypeCompletion from './PrototypeCompletion'
 import WorkspaceConnection from './WorkspaceConnection'
@@ -23,36 +24,69 @@ export default function MonitorTab({
   onFollowupChange,
   onOpenTask,
   onNavigate,
+  focusSection,
 }) {
+  const [subTab, setSubTab] = useState('timeline')
+  useEffect(() => {
+    if (focusSection === 'sample-source-connections') setSubTab('sources')
+    else if (focusSection === 'sample-evidence-blockers') setSubTab('evidence')
+    else if (focusSection?.startsWith('session-') || focusSection?.startsWith('event-')) setSubTab('timeline')
+  }, [focusSection])
+
+  const evidenceTasks = projectTasks(currentProject).filter(task =>
+    currentProject.activity.some(event => event.task_id === task.id && ['test_result', 'completion_claim', 'commit'].includes(event.kind)))
 
   return (
     <div className="tab-pane monitor-pane">
       {/* Pane Banner */}
       <div className="ledger-header">
         <div>
-          <span className="spec-tag">{currentProject.isPrototype ? 'SAMPLE WORKSPACE · INTEGRATIONS NOT CONNECTED' : 'PROJECT ACTIVITY'}</span>
-          <h2>Development Monitor & Health Cockpit</h2>
+          <span className="spec-tag">{currentProject.isPrototype ? 'DEVELOPMENT ACTIVITY · SIMULATED INTEGRATIONS' : 'PROJECT ACTIVITY'}</span>
+          <h2>Development Monitor &amp; Health Cockpit</h2>
           <p className="spec-sub">
-            {currentProject.isPrototype ? 'Explore development sessions, source-labelled activity and conflicting evidence. Repository and test records are simulated.' : 'Review workspace activity, project blockers, and saved updates.'}
+            {currentProject.isPrototype ? 'Connect read-only GitHub & Codex sources, inspect coding sessions, and compare completion claims against commits and test results.' : 'Review workspace activity, project blockers, and saved updates.'}
           </p>
         </div>
-
       </div>
 
+      {currentProject.isPrototype && (
+        <nav className="workspace-subtabs" aria-label="Activity sections">
+          {[
+            ['timeline', `Sessions & Timeline (${currentProject.sessions?.length || 0})`],
+            ['sources', `Sources & Permissions (${currentProject.integrations?.github?.authorized ? 'Connected' : 'Setup'})`],
+            ['evidence', `Evidence & Blockers (${evidenceTasks.length + projectBlockers.length})`],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`workspace-subtab-btn ${subTab === id ? 'active' : ''}`}
+              onClick={() => setSubTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
+
       {!currentProject.isPrototype && <WorkspaceConnection key={currentProject.id} projectId={currentProject.id} serverHealth={serverHealth} signedIn={signedIn} />}
-      {currentProject.isPrototype && <>
+      {currentProject.isPrototype && subTab === 'sources' && (
+        <SampleSourceConnections project={currentProject} onChange={onFollowupChange}/>
+      )}
+      {currentProject.isPrototype && subTab === 'timeline' && <>
         <PrototypeCompletion mode="activity" project={currentProject} onChange={onFollowupChange} onOpenTask={onOpenTask} onNavigate={onNavigate}/>
-
-
-
         <DevelopmentContinuity project={currentProject} onChange={onFollowupChange} onOpenTask={onOpenTask} onNavigate={onNavigate}/>
-        {projectTasks(currentProject).filter(task => currentProject.activity.some(event => event.task_id === task.id && event.kind === 'test_result')).map(task => <TaskEvidence key={task.id} project={currentProject} taskId={task.id}/>)}
       </>}
-      {/* Active Blockers Section */}
+      {currentProject.isPrototype && subTab === 'evidence' && (
+        evidenceTasks.length
+          ? evidenceTasks.map(task => <TaskEvidence key={task.id} project={currentProject} taskId={task.id}/>)
+          : <p className="prototype-panel">No task commit or test evidence recorded yet. Simulate a session in Sessions &amp; Timeline to inspect evidence vs. claims.</p>
+      )}
+      {/* Active Blockers Section (shown in Evidence & Blockers for prototype, or always for backend) */}
+      {(!currentProject.isPrototype || subTab === 'evidence') && (
       <div className="monitor-blockers-section">
         <div className="section-head-with-action">
           <div>
-            <h3>Active Blockers & Impediments ({projectBlockers.length})</h3>
+            <h3>Active Blockers &amp; Impediments ({projectBlockers.length})</h3>
             <p className="spec-desc-sub">Critical issues stopping work until a decision or dependency is cleared.</p>
           </div>
           <button
@@ -198,8 +232,10 @@ export default function MonitorTab({
           })}
         </div>
       </div>
+      )}
 
-      {/* Daily Development Log / History */}
+      {/* Daily Development Log / History (for non-prototype workspaces) */}
+      {!currentProject.isPrototype && (
       <div className="monitor-history-section">
         <h3>Recorded activity ({projectHistory.length})</h3>
         <p className="spec-desc-sub">Updates saved after review appear here.</p>
@@ -235,6 +271,7 @@ export default function MonitorTab({
           ))}
         </div>
       </div>
+      )}
     </div>
   )
 }

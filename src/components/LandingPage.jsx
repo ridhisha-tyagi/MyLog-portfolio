@@ -4,6 +4,7 @@ export default function LandingPage({
   projects,
   onSelectProject,
   onCreateProject,
+  onImportProject,
   onDeleteProject,
   onRenameProject,
   onOpenDownloadModal,
@@ -22,6 +23,12 @@ export default function LandingPage({
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [newProjectName, setNewProjectName] = useState('')
   const [newProjectDesc, setNewProjectDesc] = useState('')
+  const [newProjectProblem, setNewProjectProblem] = useState('')
+  const [newProjectTargetUser, setNewProjectTargetUser] = useState('')
+  const [newProjectOutcome, setNewProjectOutcome] = useState('')
+  const [newProjectTemplate, setNewProjectTemplate] = useState('blank')
+  const [importError, setImportError] = useState('')
+  const importInputRef = useRef(null)
   const [creatingProject, setCreatingProject] = useState(false)
   const [createError, setCreateError] = useState('')
   const createDialog = useRef(null)
@@ -71,15 +78,37 @@ export default function LandingPage({
     setCreatingProject(true)
     setCreateError('')
     try {
-      await onCreateProject(newProjectName.trim(), newProjectDesc.trim())
+      await onCreateProject(newProjectName.trim(), newProjectDesc.trim(), {
+        problem: newProjectProblem.trim(),
+        target_user: newProjectTargetUser.trim(),
+        outcome: newProjectOutcome.trim(),
+        template: newProjectTemplate,
+      })
       setNewProjectName('')
       setNewProjectDesc('')
+      setNewProjectProblem('')
+      setNewProjectTargetUser('')
+      setNewProjectOutcome('')
+      setNewProjectTemplate('blank')
       setShowCreateModal(false)
     } catch (error) {
       setCreateError(error.message || 'Could not create the project. Try again.')
     } finally {
       createPending.current = false
       setCreatingProject(false)
+    }
+  }
+
+  async function handleImportFile(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !onImportProject) return
+    setImportError('')
+    try {
+      const parsed = JSON.parse(await file.text())
+      await onImportProject(parsed)
+    } catch (error) {
+      setImportError(error.message || 'Could not parse this JSON file.')
     }
   }
 
@@ -150,11 +179,17 @@ export default function LandingPage({
           <div className="hero-welcome">
             <span className="hero-status-pill">
               <span className="status-live-dot"></span>
-              {serverHealth.ready ? (serverHealth.connected ? (serverHealth.hasApiKey ? 'Server reachable · AI key configured' : 'Server reachable · AI key unavailable') : 'Server unavailable') : 'Checking server connection…'}
+              {serverHealth.ready
+                ? (serverHealth.model === 'Portfolio simulation'
+                    ? 'Interactive portfolio · Local browser persistence'
+                    : serverHealth.connected
+                      ? (serverHealth.hasApiKey ? 'Server reachable · AI key configured' : 'Server reachable · Simulated AI mode')
+                      : 'Server unavailable')
+                : 'Initializing workspace…'}
             </span>
             <h2 className="hero-title">Product Development Workspaces</h2>
             <p className="hero-subtext">
-              Open a workspace to manage your project brief, milestones, tasks, and decisions.
+              Development memory for solo builders working with AI coding tools: define your brief, connect read-only sources, track commits vs. test evidence, review proposals, and resume with context.
             </p>
           </div>
         </section>
@@ -185,6 +220,25 @@ export default function LandingPage({
                   aria-label="Filter workspaces"
                 />
               </div>
+              {onImportProject && (
+                <>
+                  <input
+                    ref={importInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    hidden
+                    onChange={handleImportFile}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => importInputRef.current?.click()}
+                    disabled={projectsLoading || Boolean(projectsError)}
+                  >
+                    Import JSON
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className="btn btn-primary"
@@ -195,6 +249,7 @@ export default function LandingPage({
               </button>
             </div>}
           </div>
+          {importError && <p role="alert" className="workspace-load-feedback">{importError}</p>}
 
           {projectsLoading ? <p role="status">Loading your workspaces…</p> : projectsError ? (
             <div className="workspace-load-feedback"><p role="alert">{projectsError}</p><button className="btn btn-secondary" onClick={onRetryProjects}>Retry projects</button></div>
@@ -344,6 +399,57 @@ export default function LandingPage({
 
       </main>
 
+      <footer className="landing-footer" aria-label="Workspace directory footer">
+        <div className="landing-footer-inner">
+          <div className="landing-footer-grid">
+            <div className="landing-footer-brand">
+              <strong>MyLog</strong>
+              <p>Development memory and living project cockpit for solo builders working with AI coding tools.</p>
+            </div>
+
+            <div className="landing-footer-col">
+              <h4>Quick actions</h4>
+              <ul>
+                {projects[0] && (
+                  <li>
+                    <button type="button" className="landing-footer-link" onClick={() => onSelectProject(projects[0].id)}>
+                      Open {projects[0].name}
+                    </button>
+                  </li>
+                )}
+                <li>
+                  <button type="button" className="landing-footer-link" onClick={openCreateProject}>
+                    New workspace
+                  </button>
+                </li>
+                {onImportProject && (
+                  <li>
+                    <button type="button" className="landing-footer-link" onClick={() => importInputRef.current?.click()}>
+                      Import workspace JSON
+                    </button>
+                  </li>
+                )}
+                <li>
+                  <button type="button" className="landing-footer-link" onClick={() => setShowSettingsModal(true)}>
+                    Cockpit settings
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div className="landing-footer-col">
+              <h4>Development loop</h4>
+              <p>Plan, develop, observe commits vs. tests, review proposals, and resume with context. Saved locally in your browser without modifying repository files.</p>
+            </div>
+          </div>
+
+          <div className="landing-footer-bottom">
+            <span>MyLog · Development Memory Cockpit</span>
+            <span>{totalProjects} workspace{totalProjects === 1 ? '' : 's'} · Ctrl/Cmd+K search inside any project</span>
+          </div>
+        </div>
+      </footer>
+
       {/* 5. Create Workspace Modal */}
       {showCreateModal && (
         <dialog ref={createDialog} className="modal-card workspace-create-dialog" aria-labelledby="create-project-title"
@@ -383,13 +489,76 @@ export default function LandingPage({
                 </label>
                 <textarea
                   id="new-proj-desc"
-                  placeholder="Describe the product goals, target audience, and primary architectural constraints..."
+                  placeholder="Describe the product goals and release outcome..."
                   value={newProjectDesc}
                   onChange={(e) => setNewProjectDesc(e.target.value)}
                   className="form-textarea"
-                  rows={3}
+                  rows={2}
                   readOnly={creatingProject}
                 ></textarea>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="new-proj-problem" className="form-label">
+                  Problem you are solving (optional)
+                </label>
+                <input
+                  id="new-proj-problem"
+                  type="text"
+                  placeholder="e.g. Manual expense imports lose invalid rows"
+                  value={newProjectProblem}
+                  onChange={(e) => setNewProjectProblem(e.target.value)}
+                  className="form-input"
+                  readOnly={creatingProject}
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="new-proj-user" className="form-label">
+                  Intended user (optional)
+                </label>
+                <input
+                  id="new-proj-user"
+                  type="text"
+                  placeholder="e.g. Solo freelancer tracking monthly invoices"
+                  value={newProjectTargetUser}
+                  onChange={(e) => setNewProjectTargetUser(e.target.value)}
+                  className="form-input"
+                  readOnly={creatingProject}
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="new-proj-template" className="form-label">
+                  Starter template
+                </label>
+                <select
+                  id="new-proj-template"
+                  value={newProjectTemplate}
+                  onChange={(e) => setNewProjectTemplate(e.target.value)}
+                  className="form-input"
+                  disabled={creatingProject}
+                >
+                  <option value="blank">Blank workspace</option>
+                  <option value="saas">Web / SaaS MVP (stages, scope &amp; starter ADR)</option>
+                  <option value="cli">CLI / Developer Tool (flags, offline rules &amp; tests)</option>
+                  <option value="extension">Browser Extension (Manifest V3 &amp; permissions)</option>
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="new-proj-outcome" className="form-label">
+                  Desired outcome (optional)
+                </label>
+                <input
+                  id="new-proj-outcome"
+                  type="text"
+                  placeholder="e.g. Preview CSV and fix malformed rows before saving"
+                  value={newProjectOutcome}
+                  onChange={(e) => setNewProjectOutcome(e.target.value)}
+                  className="form-input"
+                  readOnly={creatingProject}
+                />
               </div>
 
               {createError && <div>
@@ -447,29 +616,29 @@ export default function LandingPage({
 
               <div className="settings-item">
                 <div className="settings-item-header">
-                  <span className="settings-item-title">AI Engine Model</span>
+                  <span className="settings-item-title">AI &amp; Proposal Engine</span>
                   <span className="settings-item-badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#059669' }}>
                     Active
                   </span>
                 </div>
                 <div className="settings-item-content">
-                  <p className="settings-val-strong">{serverHealth?.model || 'Gemini 2.5 Flash'}</p>
+                  <p className="settings-val-strong">{serverHealth?.model || 'Portfolio simulation'}</p>
                   <p className="settings-item-sub">
                     {serverHealth?.hasApiKey
                       ? 'AI key connected. Ready for daily updates and proposal analysis.'
-                      : 'Development mode active. Standard model proxy enabled.'}
+                      : 'Deterministic local parser drafts reviewable updates for Lilly and Codex workflows without mutating saved state.'}
                   </p>
                 </div>
               </div>
 
               <div className="settings-item">
                 <div className="settings-item-header">
-                  <span className="settings-item-title">Database & Persistence</span>
-                  <span className="settings-item-badge">Local SQLite</span>
+                  <span className="settings-item-title">Storage &amp; Persistence</span>
+                  <span className="settings-item-badge">Browser LocalStorage</span>
                 </div>
                 <div className="settings-item-content">
-                  <p className="settings-val-strong">LibSQL Client Engine</p>
-                  <p className="settings-item-sub">All milestones, tasks, decisions, and blockers are stored locally with zero data loss.</p>
+                  <p className="settings-val-strong">Local Portfolio Store</p>
+                  <p className="settings-item-sub">Milestones, tasks, decisions, simulated source events, and briefs persist in your browser across reloads.</p>
                 </div>
               </div>
 
