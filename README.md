@@ -26,4 +26,4 @@ Production build and three automated storage/isolation tests passed. A screensho
 
 ## Hosting
 
-Deploy `dist/` to a static host. Configure all non-asset routes to serve `index.html` for the email screens; `_redirects` is included for hosts supporting that format. For deployment under a path prefix, configure Vite's base and the application's root-relative routes first. Website hosting is separate from this public source repository.
+Deploy `dist/` to Cloudflare Workers (`wrangler.jsonc` configures Workers Static Assets with `"not_found_handling": "single-page-application"` and `public/_headers`), Cloudflare Pages (build command `npm run build`, output directory `dist`), or any static host configured to serve `index.html` for non-asset routes. `.node-version` and `engines.node` pin Node `22.12.0+` for Vite 8. For deployment under a path prefix, configure Vite's base and the application's root-relative routes first. Website hosting is separate from this public source repository.
