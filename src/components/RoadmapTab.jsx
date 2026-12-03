@@ -59,8 +59,6 @@ export default function RoadmapTab({
   onNavigate,
   onFollowupChange,
   sampleNotice,
-  evidenceRequest,
-  signedIn,
 }) {
   const [viewMode, setViewMode] = useState('roadmap') // roadmap | board | focus | bugs | shipped
   const [taskFilter, setTaskFilter] = useState('all')
@@ -443,8 +441,6 @@ export default function RoadmapTab({
           onNavigate={onNavigate}
           onFollowupChange={onFollowupChange}
           onOpenTask={onSelectTask}
-          evidenceRequest={evidenceRequest}
-          signedIn={signedIn}
         />
       )}
 

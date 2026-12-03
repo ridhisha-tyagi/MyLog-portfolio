@@ -10,7 +10,7 @@ import {
   estimateTokens,
 } from '../utils/artifactGenerators'
 
-export function TaskContext({ currentProject, taskId }) {
+export function TaskContext({ currentProject, taskId, onExportUsed }) {
   const tasks = (currentProject.stages || []).flatMap(stage => stage.milestones.flatMap(milestone => milestone.tasks))
   const [selectedId, setSelectedId] = useState(taskId || tasks[0]?.id || '')
   const [target, setTarget] = useState('Codex')
@@ -24,12 +24,12 @@ export function TaskContext({ currentProject, taskId }) {
     {!id && <p role="status">Add a task in Plan to export a task handoff.</p>}
     <div className="prototype-form prototype-form-grid">{!taskId && <label>Task<select value={id || ''} onChange={event => { setSelectedId(event.target.value); setStatus('') }}>{tasks.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>}<label>Handoff destination<select value={target} onChange={event => { setTarget(event.target.value); setStatus('') }}><option>Codex</option><option>AI Studio</option></select></label></div>
     <details><summary>Preview current handoff Markdown (~{estimateTokens(content)} tokens)</summary><pre className="prototype-context-preview">{content}</pre></details>
-    <div className="prototype-inline-actions"><button className="btn btn-secondary" disabled={!id} onClick={async () => { try { await navigator.clipboard.writeText(content); setStatus('Handoff copied. Paste it into your coding conversation manually.') } catch { setStatus('Clipboard unavailable. Download the Markdown or select text in the preview.') } }}>Copy handoff</button><button className="btn btn-primary" disabled={!id} onClick={() => { try { const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' })); const link = document.createElement('a'); link.href = url; link.download = `mylog-${target === 'Codex' ? 'codex' : 'ai-studio'}-${id}.md`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); setStatus('Markdown download requested.') } catch { setStatus('Download unavailable. Select and copy the preview text.') } }}>Download Markdown</button></div>
+    <div className="prototype-inline-actions"><button className="btn btn-secondary" disabled={!id} onClick={async () => { try { await navigator.clipboard.writeText(content); setStatus('Handoff copied. Paste it into your coding conversation manually.'); onExportUsed?.('handoff') } catch { setStatus('Clipboard unavailable. Download the Markdown or select text in the preview.') } }}>Copy handoff</button><button className="btn btn-primary" disabled={!id} onClick={() => { try { const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' })); const link = document.createElement('a'); link.href = url; link.download = `mylog-${target === 'Codex' ? 'codex' : 'ai-studio'}-${id}.md`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); setStatus('Markdown download requested.'); onExportUsed?.('handoff') } catch { setStatus('Download unavailable. Select and copy the preview text.') } }}>Download Markdown</button></div>
     <p role="status">{status}</p>
   </section>
 }
 
-export default function ArtifactsTab({ currentProject }) {
+export default function ArtifactsTab({ currentProject, onArtifactExport }) {
   const [selectedArtifact, setSelectedArtifact] = useState('cursor')
   const [copyStatus, setCopyStatus] = useState(false)
   const [sections, setSections] = useState({
@@ -99,6 +99,7 @@ export default function ArtifactsTab({ currentProject }) {
     navigator.clipboard?.writeText(content).then(() => {
       setCopyStatus(true)
       setTimeout(() => setCopyStatus(false), 2000)
+      onArtifactExport?.(active.id)
     }).catch(() => {})
   }
 
@@ -112,6 +113,7 @@ export default function ArtifactsTab({ currentProject }) {
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
+    onArtifactExport?.(active.id)
   }
 
   return (
@@ -201,7 +203,7 @@ export default function ArtifactsTab({ currentProject }) {
         </div>
       </div>
 
-      {currentProject.isPrototype && <TaskContext currentProject={currentProject} />}
+      {currentProject.isPrototype && <TaskContext currentProject={currentProject} onExportUsed={onArtifactExport} />}
     </div>
   )
 }

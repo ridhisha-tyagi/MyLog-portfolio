@@ -4,21 +4,13 @@ import { collectUnsavedDiscards } from './utils/draftGuard'
 import ProjectOverview from './components/ProjectOverview'
 import DocumentReview from './components/DocumentReview'
 import StatusSharing from './components/StatusSharing'
-import PrototypeCompletion, { SampleProjectCreator } from './components/PrototypeCompletion'
-import ArtifactsTab, { TaskContext } from './components/ArtifactsTab'
+import PrototypeCompletion from './components/PrototypeCompletion'
+import ArtifactsTab from './components/ArtifactsTab'
 import ReviewInbox from './components/ReviewInbox'
-import WorkspaceReview from './components/WorkspaceReview'
-import WorkspaceProposals from './components/WorkspaceProposals'
-import { selectedProposal } from './utils/proposalReview'
-import { canSavePlanningFields, confirmsFields } from './utils/planningCapabilities'
 import LandingPage from './components/LandingPage'
 import Sidebar from './components/Sidebar'
 import TopNav from './components/TopNav'
 import LivingSpecTab from './components/LivingSpecTab'
-import ProjectMeetings from './components/ProjectMeetings'
-import ProjectDocuments from './components/ProjectDocuments'
-import ProjectFollowup from './components/ProjectFollowup'
-import ProjectStatusSharing from './components/ProjectStatusSharing'
 import RoadmapTab from './components/RoadmapTab'
 import DecisionLedgerTab from './components/DecisionLedgerTab'
 import MonitorTab from './components/MonitorTab'
@@ -26,6 +18,7 @@ import QuickLogModal from './components/QuickLogModal'
 import LillyPetAssistant from './components/LillyPetAssistant'
 import MeetingNotes from './components/MeetingNotes'
 import SearchPaletteModal from './components/SearchPaletteModal'
+import SimulationProgressTracker from './components/SimulationProgressTracker'
 import { SAMPLE_PROJECT_ID, routeWorkspaceRequest } from './prototype/workspace'
 import { portfolioStore } from './portfolio/store.js'
 import { portfolioFetch } from './portfolio/network.js'
@@ -99,12 +92,11 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
   // Modals & Drawers
   const [showQuickLogModal, setShowQuickLogModal] = useState(false)
   const [quickLogInitialTab, setQuickLogInitialTab] = useState('ai')
-  const [showDownloadModal, setShowDownloadModal] = useState(false)
   const [showSearchModal, setShowSearchModal] = useState(false)
+  const [lillyOpenSignal, setLillyOpenSignal] = useState(0)
   const [confirmDialog, setConfirmDialog] = useState(null)
   const [appNotice, setAppNotice] = useState('')
   const [projectToDelete, setProjectToDelete] = useState(null)
-  const [deferredPrompt, setDeferredPrompt] = useState(null)
 
   useEffect(() => {
     if (!currentProject) return
@@ -120,13 +112,8 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
 
   // AI & Updates
   const [dailyUpdate, setDailyUpdate] = useState('')
-  const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [analysisError, setAnalysisError] = useState(null)
-  const [activeProposal, setActiveProposal] = useState(null)
   const [reviewNotice, setReviewNotice] = useState('')
-  const reviewPending = useRef(false)
-  const selectedProjectRef = useRef(selectedProjectId)
-  selectedProjectRef.current = selectedProjectId
 
   // Stage & Tasks
   const [newTaskInputs, setNewTaskInputs] = useState({})
@@ -148,7 +135,6 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
 
   // Project-scoped drafts must not follow the user into another workspace.
   useEffect(() => {
-    setActiveProposal(null)
     setAnalysisError(null)
     setReviewNotice('')
     setShowQuickLogModal(false)
@@ -173,16 +159,6 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
       localStorage.setItem('mylog_theme', theme)
     } catch {}
   }, [theme])
-
-  // PWA install listener
-  useEffect(() => {
-    const handleBeforeInstall = (e) => {
-      e.preventDefault()
-      setDeferredPrompt(e)
-    }
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall)
-    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall)
-  }, [])
 
   // Health check
   useEffect(() => {
@@ -592,81 +568,20 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
     setSampleNotice('Task details saved in this sample. Verification evidence is unchanged.')
   }
 
-  async function saveWorkspaceFields(path, changes) {
-    let response
-    try {
-      response = await request(path, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(changes),
-        signal: AbortSignal.timeout(10000),
-      })
-    } catch {
-      throw new Error('Could not confirm the save. Your edits are still here. Try again.')
-    }
-    const result = await response.json().catch(() => null)
-    if (!response.ok || !result) throw new Error(result?.error || 'Could not confirm the save. Your edits are still here. Try again.')
-    return result
-  }
-
-  async function saveProjectBrief(changes) {
-    const projectId = currentProject.id
-    const saved = await saveWorkspaceFields(`/api/projects/${projectId}`, changes)
-    if (saved.id !== projectId || !confirmsFields(saved, changes)) throw new Error('The server did not confirm all edited fields. Your draft is still here.')
-    setCurrentProject(previous => previous?.id === projectId ? { ...previous, ...changes, updated_at: saved.updated_at } : previous)
-    if ('description' in changes || 'client' in changes) {
-      setProjects(previous => previous.map(project => project.id === projectId
-        ? { ...project, description: saved.description, client: saved.client || '' } : project))
-    }
-  }
-
-  async function saveProjectTask(taskId, changes) {
-    const projectId = currentProject.id
-    const saved = await saveWorkspaceFields(`/api/projects/${projectId}/tasks/${taskId}`, changes)
-    if (saved.success !== true || (canSavePlanningFields(currentProject, 'extendedTask') &&
-        (saved.task?.id !== taskId || !confirmsFields(saved.task, changes)))) {
-      throw new Error('The server did not confirm all task fields. Your draft is still here.')
-    }
-    setCurrentProject(previous => {
-      if (previous?.id !== projectId) return previous
-      const stages = previous.stages.map(stage => {
-        if (!stage.milestones.some(milestone => milestone.tasks.some(task => task.id === taskId))) return stage
-        const milestones = stage.milestones.map(milestone => ({
-          ...milestone,
-          tasks: milestone.tasks.map(task => task.id === taskId ? { ...task, ...changes } : task),
-        }))
-        const tasks = milestones.flatMap(milestone => milestone.tasks)
-        return { ...stage, milestones, tasks, complete: tasks.length > 0 && tasks.every(task => task.completed) }
-      })
-      return { ...previous, stages }
-    })
-    setSampleNotice('Task saved.')
-    loadProjects()
-  }
-
   async function changeSampleFollowup(path, method, body) {
     if (!isSample) throw new Error('Open the sample workspace to use this prototype feature.')
     const response = await request(`/api/projects/${selectedProjectId}${path}`, { method, body: JSON.stringify(body) })
     if (!response.ok) throw new Error((await response.json()).error)
-    setCurrentProject(sampleWorkspace.current.snapshot())
-    if (path === '/sandbox/create' || path === '/recovery/restore') {
-      const fresh = sampleWorkspace.current.snapshot()
+    const fresh = sampleWorkspace.current.snapshot()
+    setCurrentProject(fresh)
+    if (path === '/recovery/restore') {
       setProjectDescInput(fresh.description); setProjectNameInput(fresh.name)
       setSelectedSampleTaskId(null); setSourceNoteId(null); setProjectLoadAttempt(value => value + 1)
     }
+    return fresh
   }
 
   function openSampleTask(id) { guardNavigation(() => { setSelectedSampleTaskId(id); setActiveTab('plan'); setSampleNotice('') }) }
-  async function refreshDocumentHistory(projectId) {
-    try {
-      const response = await request(`/api/projects/${encodeURIComponent(projectId)}`)
-      if (!response.ok) return
-      const project = await response.json()
-      setCurrentProject(previous => previous?.id === projectId ? { ...previous, history: project.history } : previous)
-    } catch {
-      // The history will reload when the project is reopened.
-    }
-  }
 
   async function updateStage(stageIndex, field, value) {
     if (!currentProject) return
@@ -744,37 +659,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
 
   async function toggleTaskComplete(stageIndex, taskId, completed) {
     if (!currentProject) return
-    if (isSample) { await saveSampleTask(taskId, { completed }); return }
-    setCurrentProject((prev) => {
-      if (!prev) return prev
-      const updatedStages = prev.stages.map((stage, sIdx) => {
-        if (sIdx !== stageIndex) return stage
-        const updatedMilestones = (stage.milestones || []).map((m) => ({
-          ...m,
-          tasks: (m.tasks || []).map((t) => (t.id === taskId ? { ...t, completed } : t)),
-        }))
-        const allTasks = updatedMilestones.flatMap((m) => m.tasks || [])
-        const isComplete = allTasks.length > 0 && allTasks.every((t) => t.completed)
-        return {
-          ...stage,
-          milestones: updatedMilestones,
-          tasks: allTasks,
-          complete: isComplete,
-        }
-      })
-      return { ...prev, stages: updatedStages }
-    })
-
-    try {
-      await request(`/api/projects/${currentProject.id}/tasks/${taskId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ completed }),
-      })
-      loadProjects()
-    } catch (err) {
-      console.error('Failed to toggle task completion:', err)
-    }
+    await saveSampleTask(taskId, { completed })
   }
 
   async function updateTaskTitle(taskId, title) {
@@ -865,159 +750,30 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
   }
 
   // AI Organizer & Updates
-  async function handleSendUpdate(explicitText) {
+  async function handleSendUpdate(explicitText, options = {}) {
     const updateText = (explicitText || dailyUpdate).trim()
-    if (!updateText || !currentProject || reviewPending.current) return false
-    if (isSample) {
-      try {
-        await changeSampleFollowup('/assistant/explain', 'POST', { text: updateText })
-        setAnalysisError(null)
-        setDailyUpdate('')
-        setReviewNotice('Drafted a reviewable proposal in Review.')
-        navigateKnowledge('review')
-        return true
-      } catch (error) {
-        setAnalysisError(error.message)
-        return false
-      }
-    }
-    if (activeProposal) {
-      navigateKnowledge('review')
-      setAnalysisError('Apply or discard the current proposal before requesting another.')
-      return false
-    }
-
-    const projectId = currentProject.id
-    reviewPending.current = true
-    setIsAnalyzing(true)
-    setAnalysisError(null)
-    setReviewNotice('')
+    if (!updateText || !currentProject) return false
     try {
-      const projectResponse = await request(`/api/projects/${projectId}`, { signal: AbortSignal.timeout(10000) })
-      const project = await projectResponse.json().catch(() => null)
-      if (!projectResponse.ok || project?.id !== projectId || !project.updated_at) {
-        throw new Error('Could not read the current project. Try again before requesting a proposal.')
-      }
-      if (selectedProjectRef.current !== projectId) return false
-      const response = await request('/api/organize-update', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId, updateText }),
-        signal: AbortSignal.timeout(45000),
+      const prevCount = (currentProject.update_proposals || []).length
+      const updated = await changeSampleFollowup('/assistant/explain', 'POST', {
+        text: updateText,
+        allProjects: projects,
+        uiContext: {
+          screen: selectedProjectId ? activeTab : 'landing',
+          knowledgeSubTab,
+          selectedTaskId: selectedSampleTaskId,
+        },
       })
-      const proposal = await response.json().catch(() => null)
-      if (!response.ok || typeof proposal?.summary !== 'string') {
-        throw new Error(proposal?.error || 'Could not prepare a proposal. Try again.')
-      }
-      if (selectedProjectRef.current !== projectId) return false
-      setActiveProposal({ ...proposal, projectId, baseUpdatedAt: project.updated_at })
+      const addedProposal = (updated?.update_proposals?.length || 0) > prevCount
+      setAnalysisError(null)
       setDailyUpdate('')
-      navigateKnowledge('review')
-      try {
-        const chat = await request(`/api/projects/${projectId}/chat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role: 'user', text: updateText }),
-          signal: AbortSignal.timeout(10000),
-        })
-        if (!chat.ok) throw new Error('Chat save failed')
-        const message = await chat.json()
-        if (message?.id && message?.role === 'user') {
-          setCurrentProject(previous => previous?.id === projectId
-            ? { ...previous, chat_messages: [...(previous.chat_messages || []), message] }
-            : previous)
-        }
-      } catch {
-        if (selectedProjectRef.current === projectId) setReviewNotice('The proposal is ready. The chat entry could not be confirmed.')
-      }
+      if (addedProposal) setReviewNotice('Drafted a reviewable proposal in Review.')
+      if (!options?.stayInChat && addedProposal) navigateKnowledge('review')
       return true
     } catch (error) {
-      if (selectedProjectRef.current === projectId) setAnalysisError(error.message || 'Could not prepare a proposal.')
+      setAnalysisError(error.message)
       return false
-    } finally {
-      reviewPending.current = false
-      setIsAnalyzing(false)
     }
-  }
-
-  async function handleApplyProposal(selectedIds) {
-    if (!activeProposal || activeProposal.unavailable || reviewPending.current ||
-        activeProposal.projectId !== currentProject?.id) return
-    const proposal = selectedProposal(activeProposal, selectedIds)
-    if (!proposal) return
-
-    const projectId = currentProject.id
-    const path = `/api/projects/${projectId}`
-    reviewPending.current = true
-    setIsAnalyzing(true)
-    setAnalysisError(null)
-    setReviewNotice('')
-    let sent = false
-    try {
-      const latest = await request(path, { signal: AbortSignal.timeout(10000) })
-      if (!latest.ok) throw new Error('Could not check the current project. Try again.')
-      const current = await latest.json()
-      if (current?.id !== projectId) throw new Error('The server did not return the current project.')
-      if (!activeProposal.baseUpdatedAt || current.updated_at !== activeProposal.baseUpdatedAt) {
-        if (selectedProjectRef.current === projectId) {
-          setActiveProposal(previous => previous ? { ...previous, unavailable: true } : previous)
-          setCurrentProject(current)
-          setAnalysisError('The project changed since this proposal was prepared. Discard it and request a fresh proposal.')
-        }
-        return
-      }
-      if (selectedProjectRef.current !== projectId) return
-      sent = true
-      const response = await request(`${path}/apply-proposal`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ proposal }),
-        signal: AbortSignal.timeout(15000),
-      })
-      const result = await response.json()
-      if (!response.ok || !result.success || result.project?.id !== projectId) throw new Error('Save not confirmed')
-      if (selectedProjectRef.current !== projectId) return
-      setCurrentProject(result.project)
-      setActiveProposal(null)
-      setReviewNotice(`Saved ${result.appliedCount} selected change(s). See Activity for the recorded update.`)
-      loadProjects()
-    } catch (error) {
-      if (selectedProjectRef.current !== projectId) return
-      if (sent) {
-        setActiveProposal(previous => previous ? { ...previous, unavailable: true } : previous)
-        setAnalysisError('Could not confirm which changes were saved. Reopen the project and check Activity before trying again.')
-      } else {
-        setAnalysisError(error.message)
-      }
-    } finally {
-      reviewPending.current = false
-      setIsAnalyzing(false)
-    }
-  }
-
-  function handleDiscardProposal() {
-    if (reviewPending.current) return
-    setActiveProposal(null)
-    setAnalysisError(null)
-    setReviewNotice('Proposal discarded.')
-  }
-
-  // PWA Install & Windows Exe Download
-  async function handleInstallApp() {
-    if (deferredPrompt) {
-      deferredPrompt.prompt()
-      const { outcome } = await deferredPrompt.userChoice
-      if (outcome === 'accepted') {
-        setDeferredPrompt(null)
-        setShowDownloadModal(false)
-      }
-    } else {
-      setAppNotice('To install as a standalone app, use your browser address bar install icon in Chrome or Edge.')
-    }
-  }
-
-  function handleDownloadInstaller() {
-    window.location.href = '/api/download-installer'
   }
 
   // Calculate project stats
@@ -1036,16 +792,23 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
           projectsLoading={projectsLoading}
           projectsError={projectsError}
           onRetryProjects={loadProjects}
-          onSelectProject={(id) => {
+          onSelectProject={async (id, options = {}) => {
+            if (options?.startTour) {
+              const targetWorkspace = portfolioStore.workspace(id)
+              if (targetWorkspace) {
+                await targetWorkspace.request(`/api/projects/${id}/tour`, {
+                  method: 'POST',
+                  body: JSON.stringify({ reset: true }),
+                }).catch(() => {})
+              }
+            }
             setSelectedProjectId(id)
-            setActiveProposal(null)
             setActiveTab('overview')
           }}
           onCreateProject={handleCreateProject}
           onImportProject={handleImportProject}
           onDeleteProject={(proj) => setProjectToDelete(proj)}
           onRenameProject={handleRenameProjectFromCard}
-          onOpenDownloadModal={() => setShowDownloadModal(true)}
           theme={theme}
           setTheme={setTheme}
           userEmail={ownerEmail || 'Local workspace'}
@@ -1073,15 +836,26 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
           {/* 2. Workspace Main Viewport */}
           <div className="workspace-main-area">
             {isSample && <section className="prototype-banner" aria-label="Prototype sample workspace">
-              <div><strong>INTERACTIVE PORTFOLIO · FICTIONAL DATA</strong><p>Changes are saved in this browser when storage is available. AI, repository activity and sharing are simulated.</p></div>
-              {!showSampleReset ? <button className="btn btn-secondary" onClick={() => setShowSampleReset(true)}>Reset session edits</button> : <div role="group" aria-label="Confirm sample reset">
-              <p>Restore this workspace to its state at the start of this visit?</p>
-              <button className="btn btn-secondary" onClick={() => setShowSampleReset(false)}>Keep edits</button>
-              <button className="btn btn-primary" onClick={() => {
-                setCurrentProject(sampleWorkspace.current.reset()); setActiveProposal(null); setAnalysisError(null)
-                setNewTaskInputs({}); setIsAddingDecision(false); setEditingDecisionId(null); setIsAddingBlocker(false); setEditingBlockerId(null)
-                setShowQuickLogModal(false); setShowSampleReset(false); setSelectedSampleTaskId(null); setSampleNotice(''); setProjectLoadAttempt(n => n + 1)
-              }}>Confirm reset</button></div>}
+              <div><strong>SIMULATION MODE · LOCAL BROWSER STORAGE</strong><p>Edits save locally in this browser. AI drafts, repository events, and exports are simulated safely.</p></div>
+              <div className="prototype-inline-actions">
+                {currentProject?.isPrototype && currentProject?.tour_dismissed && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => changeSampleFollowup('/tour', 'POST', { dismissed: false })}
+                  >
+                    Show progress tracker
+                  </button>
+                )}
+                {!showSampleReset ? <button className="btn btn-secondary" onClick={() => setShowSampleReset(true)}>Reset session edits</button> : <div role="group" aria-label="Confirm sample reset">
+                <p>Restore this workspace to its state at the start of this visit?</p>
+                <button className="btn btn-secondary" onClick={() => setShowSampleReset(false)}>Keep edits</button>
+                <button className="btn btn-primary" onClick={() => {
+                  setCurrentProject(sampleWorkspace.current.reset()); setAnalysisError(null)
+                  setNewTaskInputs({}); setIsAddingDecision(false); setEditingDecisionId(null); setIsAddingBlocker(false); setEditingBlockerId(null)
+                  setShowQuickLogModal(false); setShowSampleReset(false); setSelectedSampleTaskId(null); setSampleNotice(''); setProjectLoadAttempt(n => n + 1)
+                }}>Confirm reset</button></div>}
+              </div>
             </section>}
             {!currentProject && <section className="workspace-load-feedback" aria-live="polite">
               <h2>{projectError ? 'Workspace unavailable' : 'Loading workspace…'}</h2>
@@ -1125,55 +899,20 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                     </div>
                   ) : (
                     <>
-                      {activeProposal && activeTab !== 'review' && (
-                        <div className="prototype-panel">
-                          <p>A development update is ready for review.</p>
-                          <button type="button" className="btn btn-secondary" onClick={() => navigateKnowledge('review')}>Open review</button>
-                        </div>
-                      )}
+                      <SimulationProgressTracker
+                        key={currentProject.id}
+                        project={currentProject}
+                        onNavigate={navigateKnowledge}
+                        onOpenTask={openSampleTask}
+                        onOpenLilly={() => setLillyOpenSignal(n => n + 1)}
+                        onFollowupChange={changeSampleFollowup}
+                      />
 
-                      {!isSample && activeTab === 'review' && (
-                        <div className="tab-pane">
-                          {reviewNotice && <p role="status">{reviewNotice}</p>}
-                          <WorkspaceReview
-                            key={activeProposal ? 'pending' : 'empty'}
-                            proposal={activeProposal}
-                            busy={isAnalyzing}
-                            unavailable={activeProposal?.unavailable}
-                            onApply={handleApplyProposal}
-                            onDiscard={handleDiscardProposal}
-                            onOpenUpdate={() => { setQuickLogInitialTab('ai'); setShowQuickLogModal(true) }}
-                            onOpenActivity={() => navigateKnowledge('activity')}
-                          />
-                          <WorkspaceProposals key={currentProject.id} projectId={currentProject.id} onProjectSaved={project => {
-                            if (selectedProjectRef.current === project.id) setCurrentProject(project)
-                          }} />
-                          <ProjectDocuments key={currentProject.id + ':review'} projectId={currentProject.id}
-                            request={request} signedIn={Boolean(ownerEmail)} onRevisionApproved={() => refreshDocumentHistory(currentProject.id)} reviewOnly />
-                        </div>
-                      )}
-                      {!isSample && activeTab === 'utilities' && <section className="tab-pane prototype-panel"><h2>Utilities</h2><p>Open your saved task handoff or check the workspace connection.</p><div className="prototype-inline-actions"><button className="btn btn-secondary" onClick={() => navigateKnowledge('knowledge', 'task-handoff')}>Open task handoff</button><button className="btn btn-secondary" onClick={() => navigateKnowledge('activity', 'workspace-connection')}>View connection status</button></div></section>}
-                      {activeTab === 'overview' && <div className="tab-pane"><ProjectOverview key={currentProject.id} project={currentProject} onSave={isSample ? saveSampleProject : saveProjectBrief} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/>{isSample && <SampleProjectCreator onChange={changeSampleFollowup}/>}</div>}
-                      {isSample && activeTab === 'review' && <div className="tab-pane">{reviewNotice && <p role="status">{reviewNotice}</p>}<ReviewInbox project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
-                      {isSample && activeTab === 'utilities' && <div className="tab-pane"><h2>Utilities</h2><StatusSharing project={currentProject} onChange={changeSampleFollowup}/><PrototypeCompletion mode="utilities" project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
-                      {!isSample && activeTab === 'utilities' && <ProjectStatusSharing key={currentProject.id + ':status'}
-                        project={currentProject} request={request} signedIn={Boolean(ownerEmail)} />}
-                      {!isSample && activeTab === 'utilities' && <ProjectFollowup key={currentProject.id} project={currentProject}
-                        request={request} signedIn={Boolean(ownerEmail)} onNavigate={navigateKnowledge} onOpenTask={openSampleTask}
-                        onTaskApproved={async () => {
-                          const id = currentProject.id
-                          try {
-                            const response = await request(`/api/projects/${encodeURIComponent(id)}`)
-                            if (!response.ok || selectedProjectRef.current !== id) return
-                            const project = await response.json()
-                            if (selectedProjectRef.current === id) setCurrentProject(project)
-                            loadProjects()
-                          } catch {
-                            // Reopening the project reloads the approved task.
-                          }
-                        }} />}
+                      {activeTab === 'overview' && <div className="tab-pane"><ProjectOverview key={currentProject.id} project={currentProject} onSave={saveSampleProject} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
+                      {activeTab === 'review' && <div className="tab-pane">{reviewNotice && <p role="status">{reviewNotice}</p>}<ReviewInbox project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
+                      {activeTab === 'utilities' && <div className="tab-pane"><h2>Utilities</h2><StatusSharing project={currentProject} onChange={changeSampleFollowup}/><PrototypeCompletion mode="utilities" project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
 
-                      {isSample && activeTab === 'knowledge' && (
+                      {activeTab === 'knowledge' && (
                         <div className="tab-pane">
                           <nav className="workspace-subtabs" aria-label="Knowledge sections">
                             {[
@@ -1199,7 +938,6 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                               key={`${currentProject.id}-${projectLoadAttempt}`}
                               section="definition"
                               onScopeChange={(changes) => setCurrentProject(sampleWorkspace.current.updateScope(changes))}
-                              onSaveBrief={saveSampleProject}
                               onFollowupChange={changeSampleFollowup}
                               sourceNoteId={sourceNoteId}
                               onOpenTask={openSampleTask}
@@ -1249,62 +987,30 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                           )}
 
                           {knowledgeSubTab === 'exports' && (
-                            <ArtifactsTab currentProject={currentProject} />
+                            <ArtifactsTab
+                              currentProject={currentProject}
+                              onArtifactExport={() => {
+                                if (currentProject?.isPrototype) {
+                                  changeSampleFollowup('/tour', 'POST', {
+                                    skip_step: currentProject.id === 'sim-tool' ? 'handoff' : 'exports',
+                                  }).catch(() => {})
+                                }
+                              }}
+                            />
                           )}
                         </div>
                       )}
 
-                      {!isSample && (activeTab === 'spec' || activeTab === 'knowledge') && (
-                        <LivingSpecTab
-                          key={`${currentProject.id}-${projectLoadAttempt}`}
-                          onSaveBrief={saveProjectBrief}
-                          onFollowupChange={changeSampleFollowup}
-                          sourceNoteId={sourceNoteId}
-                          onOpenTask={openSampleTask}
-                          onNavigate={navigateKnowledge}
-                          currentProject={currentProject}
-                          projectDescInput={projectDescInput}
-                          setProjectDescInput={setProjectDescInput}
-                          handleCommitProjectDescription={handleCommitProjectDescription}
-                        />
-                      )}
-                      {isSample && activeTab === 'spec' && (
-                        <LivingSpecTab
-                          key={`${currentProject.id}-${projectLoadAttempt}`}
-                          onScopeChange={(changes) => setCurrentProject(sampleWorkspace.current.updateScope(changes))}
-                          onSaveBrief={saveSampleProject}
-                          onFollowupChange={changeSampleFollowup}
-                          sourceNoteId={sourceNoteId}
-                          onOpenTask={openSampleTask}
-                          onNavigate={navigateKnowledge}
-                          currentProject={currentProject}
-                          projectDescInput={projectDescInput}
-                          setProjectDescInput={setProjectDescInput}
-                          handleCommitProjectDescription={handleCommitProjectDescription}
-                        />
-                      )}
-                      {!isSample && activeTab === 'knowledge' && <ProjectMeetings key={currentProject.id} project={currentProject}
-                        request={request} sourceNoteId={sourceNoteId} onOpenTask={openSampleTask} onProjectSaved={project => {
-                          if (selectedProjectRef.current !== project.id) return
-                          setCurrentProject(project)
-                          loadProjects()
-                        }} />}
-                      {!isSample && activeTab === 'knowledge' && <ProjectDocuments key={currentProject.id + ':documents'}
-                        projectId={currentProject.id} request={request} signedIn={Boolean(ownerEmail)}
-                        onRevisionApproved={() => refreshDocumentHistory(currentProject.id)} />}
-
                       {activeTab === 'plan' && (
                         <RoadmapTab
                           workspaceProject={currentProject}
-                          sampleProject={isSample ? currentProject : null}
+                          sampleProject={currentProject}
                           selectedTaskId={selectedSampleTaskId}
                           onSelectTask={id => guardNavigation(() => {
                             setSelectedSampleTaskId(id)
                             setSampleNotice('')
                           })}
-                          onSaveTask={isSample ? saveSampleTask : saveProjectTask}
-                          evidenceRequest={request}
-                          signedIn={Boolean(ownerEmail)}
+                          onSaveTask={saveSampleTask}
                           onFollowupChange={changeSampleFollowup}
                           onNavigate={navigateKnowledge}
                           sampleNotice={sampleNotice}
@@ -1326,49 +1032,6 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                         />
                       )}
 
-                      {isSample && activeTab === 'plan' && <div className="tab-pane"><PrototypeCompletion mode="plan" project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
-                      {(!isSample && (activeTab === 'decisions' || activeTab === 'knowledge')) && (
-                        <DecisionLedgerTab
-                          sampleProject={null}
-                          projectDecisions={currentProject.decisions || []}
-                          isAddingDecision={isAddingDecision}
-                          setIsAddingDecision={setIsAddingDecision}
-                          newDecisionForm={newDecisionForm}
-                          setNewDecisionForm={setNewDecisionForm}
-                          handleCreateDecision={handleCreateDecision}
-                          editingDecisionId={editingDecisionId}
-                          setEditingDecisionId={setEditingDecisionId}
-                          editDecisionForm={editDecisionForm}
-                          setEditDecisionForm={setEditDecisionForm}
-                          handleSaveEditDecision={handleSaveEditDecision}
-                          handleDeleteDecision={handleDeleteDecision}
-                        />
-                      )}
-                      {(isSample && activeTab === 'decisions') && (
-                        <DecisionLedgerTab
-                          sampleProject={currentProject}
-                          onOpenTask={openSampleTask}
-                          projectDecisions={currentProject.decisions || []}
-                          isAddingDecision={isAddingDecision}
-                          setIsAddingDecision={setIsAddingDecision}
-                          newDecisionForm={newDecisionForm}
-                          setNewDecisionForm={setNewDecisionForm}
-                          handleCreateDecision={handleCreateDecision}
-                          editingDecisionId={editingDecisionId}
-                          setEditingDecisionId={setEditingDecisionId}
-                          editDecisionForm={editDecisionForm}
-                          setEditDecisionForm={setEditDecisionForm}
-                          handleSaveEditDecision={handleSaveEditDecision}
-                          handleDeleteDecision={handleDeleteDecision}
-                        />
-                      )}
-
-                      {!isSample && activeTab === 'knowledge' && (
-                        <div className="tab-pane">
-                          <TaskContext key={currentProject.id} currentProject={currentProject} />
-                        </div>
-                      )}
-
                       {(activeTab === 'monitor' || activeTab === 'activity') && (
                         <MonitorTab
                           key={`${currentProject.id}-${projectLoadAttempt}`}
@@ -1377,10 +1040,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                           onFollowupChange={changeSampleFollowup}
                           onOpenTask={openSampleTask}
                           currentProject={currentProject}
-                          serverHealth={serverHealth}
-                          signedIn={Boolean(ownerEmail)}
                           projectBlockers={currentProject.blockers || []}
-                          projectHistory={currentProject.history || []}
                           isAddingBlocker={isAddingBlocker}
                           setIsAddingBlocker={setIsAddingBlocker}
                           newBlockerForm={newBlockerForm}
@@ -1431,7 +1091,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
           currentProject={currentProject}
           dailyUpdate={dailyUpdate}
           setDailyUpdate={setDailyUpdate}
-          isAnalyzing={isAnalyzing}
+          isAnalyzing={false}
           handleSendUpdate={(text) => {
             handleSendUpdate(text)
             setShowQuickLogModal(false)
@@ -1483,59 +1143,6 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
         </div>
       )}
 
-      {/* Download / Get App Modal */}
-      {showDownloadModal && (
-        <div className="modal-backdrop" onClick={() => setShowDownloadModal(false)} role="dialog" aria-modal="true">
-          <div className="modal-card app-download-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <span className="app-icon" aria-hidden="true">💻</span>
-              <div>
-                <h3>MyLog desktop experience</h3>
-                <p className="modal-subtitle">This portfolio runs entirely in your browser.</p>
-              </div>
-            </div>
-
-            <div className="app-download-options">
-              <div className="download-option-card">
-                <span className="option-badge">PORTFOLIO PREVIEW</span>
-                <h4>Direct Standalone App</h4>
-                <p>Explore the workspace and its local interactions here. Native installation is outside this preview.</p>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-block"
-                  onClick={() => setShowDownloadModal(false)}
-                >
-                  Continue exploring
-                </button>
-              </div>
-
-              <div className="download-option-card">
-                <span className="option-badge">WINDOWS BUILD</span>
-                <h4>Windows Installer (.exe)</h4>
-                <p>The production installer is not distributed with this frontend prototype.</p>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-block"
-                  disabled
-                >
-                  Installer unavailable in preview
-                </button>
-              </div>
-            </div>
-
-            <div className="modal-actions-row" style={{ marginTop: '1.25rem', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setShowDownloadModal(false)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Global Search / Command Jump Modal */}
       {currentProject && (
         <SearchPaletteModal
@@ -1579,10 +1186,16 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
         currentProject={currentProject}
         projects={projects}
         onSelectProject={(id) => guardNavigation(() => setSelectedProjectId(id))}
-        isAnalyzing={isAnalyzing}
+        isAnalyzing={false}
         handleSendUpdate={handleSendUpdate}
-        activeProposal={activeProposal}
+        activeProposal={null}
         onOpenReview={() => navigateKnowledge('review')}
+        openSignal={lillyOpenSignal}
+        uiContext={{
+          screen: selectedProjectId ? activeTab : 'landing',
+          knowledgeSubTab,
+          selectedTaskId: selectedSampleTaskId,
+        }}
       />
     </div>
   )

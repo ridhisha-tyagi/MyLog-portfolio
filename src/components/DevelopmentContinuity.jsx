@@ -9,7 +9,7 @@ export function SampleSourceConnections({ project, onChange }) {
     authorized: false,
     account: 'demo-builder',
     repository: '',
-    available_repositories: ['demo-builder/pocket-ledger'],
+    available_repositories: ['demo-builder/pilot-app'],
     permissions: ['Read repository metadata', 'Read commits & branches', 'Read pull requests & checks'],
     last_synced: null,
   }

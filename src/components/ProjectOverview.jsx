@@ -1,50 +1,25 @@
 import { pendingReviews } from '../prototype/reviews'
 import { completenessGuidance, sessionDeltaDigest } from '../prototype/readiness'
-import { canSavePlanningFields } from '../utils/planningCapabilities'
 import { briefDraft, useDraftGuard } from '../utils/draftGuard'
 import { useState } from 'react'
 import { projectTasks, taskReadiness, isOverdue, SAMPLE_DATE, WORK_STATES } from '../prototype/workspace'
 import { documentFreshness } from '../prototype/documents'
 
-const priorityOrder = { high: 0, normal: 1, low: 2 }
-
-function ScheduledWork({ tasks, onOpenTask }) {
-  const today = new Intl.DateTimeFormat('sv-SE', {
-    year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format()
-  const scheduled = tasks.filter(task => task.due_date).sort((a, b) =>
-    a.due_date.localeCompare(b.due_date) ||
-    (priorityOrder[a.priority] ?? 1) - (priorityOrder[b.priority] ?? 1))
-  return (
-    <article className="prototype-panel">
-      <h3>Upcoming and overdue work</h3>
-      {scheduled.length ? <ul className="prototype-work-list">{scheduled.map(task => (
-        <li key={task.id}>
-          <button type="button" onClick={() => onOpenTask(task.id)}>{task.title}</button>
-          <span><time dateTime={task.due_date}>{task.due_date}</time> · {task.due_date < today ? 'Overdue' : task.due_date === today ? 'Due today' : 'Upcoming'} · {task.priority || 'normal'} priority</span>
-        </li>
-      ))}</ul> : <p>No open tasks have a due date.</p>}
-    </article>
-  )
-}
-
 export default function ProjectOverview({ project, onSave, onOpenTask, onNavigate }) {
   const [editing, setEditing] = useState(false)
-  const sample = project.isPrototype === true
-  const extendedBrief = sample || canSavePlanningFields(project, 'extendedBrief')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const tasks = projectTasks(project)
-  const pending = tasks.filter(task => sample ? task.work_status !== 'accepted_done' : !task.completed)
+  const pending = tasks.filter(task => task.work_status !== 'accepted_done')
   const staleDocuments = (project.documents || []).filter(document => documentFreshness(project, document).startsWith('Review needed'))
   const next = pending.find(task => taskReadiness(task, tasks).length === 0) || pending[0]
   const reviewCount = pendingReviews(project).length
   const githubConnected = Boolean(project.integrations?.github?.authorized)
   const codexConnected = Boolean(project.integrations?.codex?.connected)
-  const guidanceItems = sample ? completenessGuidance(project) : []
+  const guidanceItems = completenessGuidance(project)
   const missingIssues = guidanceItems.flatMap(group => group.issues.map(issue => ({ target: group.target, issue })))
-  const deltaDigest = sample ? sessionDeltaDigest(project) : null
+  const deltaDigest = sessionDeltaDigest(project)
   const [draft, setDraft] = useState({})
   useDraftGuard(editing && JSON.stringify(draft) !== JSON.stringify(briefDraft(project)), () => setEditing(false))
   function editBrief() { setDraft(briefDraft(project)); setEditing(true); setNotice(''); setError('') }
@@ -55,23 +30,21 @@ export default function ProjectOverview({ project, onSave, onOpenTask, onNavigat
     setError('')
     try {
       const changes = { description: draft.description.trim() }
-      if (extendedBrief) {
-        for (const field of ['client', 'phase', 'problem', 'target_user', 'outcome']) changes[field] = draft[field].trim()
-        changes.open_questions = draft.open_questions.split('\n').map(question => question.trim()).filter(Boolean)
-      }
+      for (const field of ['client', 'phase', 'problem', 'target_user', 'outcome']) changes[field] = draft[field].trim()
+      changes.open_questions = draft.open_questions.split('\n').map(question => question.trim()).filter(Boolean)
       await onSave(changes)
       setEditing(false); setNotice('Project brief saved.')
     } catch (error) { setError(error.message) } finally { setSaving(false) }
   }
   return <section className="prototype-overview" aria-label="Project overview">
-    <div className="prototype-section-head"><div><span className="spec-tag">YOUR WORKING PICTURE</span><h2>{project.name}</h2>{sample && <p>{project.client || 'Personal project'} · {project.phase || 'Phase not set'}</p>}</div><button className="btn btn-secondary" onClick={editBrief} disabled={editing}>Edit project brief</button></div>
+    <div className="prototype-section-head"><div><span className="spec-tag">YOUR WORKING PICTURE</span><h2>{project.name}</h2><p>{project.client || 'Personal project'} · {project.phase || 'Phase not set'}</p></div><button className="btn btn-secondary" onClick={editBrief} disabled={editing}>Edit project brief</button></div>
     <div className="prototype-metrics">
       <div><strong>{pending.length}</strong><span>Outstanding tasks</span></div>
-      {sample && <div><strong>{tasks.filter(isOverdue).length}</strong><span>Overdue in sample</span></div>}
+      <div><strong>{tasks.filter(isOverdue).length}</strong><span>Overdue in sample</span></div>
       <div><strong>{project.blockers.length}</strong><span>Recorded blockers</span></div>
-      {sample && <div><strong>{project.open_questions.length}</strong><span>Open questions</span></div>}
+      <div><strong>{project.open_questions.length}</strong><span>Open questions</span></div>
     </div>
-    {sample && <><p className="prototype-clock">Sample date: {SAMPLE_DATE} · GitHub (simulated read-only): {githubConnected ? project.repository?.name || project.integrations.github.repository : 'Not connected'} · Codex (simulated): {codexConnected ? 'Paired' : 'Not paired'}.</p>
+    <p className="prototype-clock">Sample date: {SAMPLE_DATE} · GitHub (simulated read-only): {githubConnected ? project.repository?.name || project.integrations.github.repository : 'Not connected'} · Codex (simulated): {codexConnected ? 'Paired' : 'Not paired'}.</p>
     {deltaDigest && (
       <div className="prototype-panel prototype-note">
         <strong>Since your last coding session</strong>
@@ -142,17 +115,9 @@ export default function ProjectOverview({ project, onSave, onOpenTask, onNavigat
         <button type="button" className="btn btn-secondary" onClick={() => onNavigate('plan')}>Open roadmap &amp; checks</button>
       </div>
     </div>
-    </>}
-    {!sample && <div className="prototype-overview-grid">
-      <article className="prototype-panel"><h3>Project brief</h3><p>{project.description || "Add a summary of what this project should achieve."}</p>{project.problem && <p>Problem: {project.problem}</p>}{project.target_user && <p>Intended user: {project.target_user}</p>}{project.outcome && <p>Desired outcome: {project.outcome}</p>}</article>
-      <article className="prototype-panel"><h3>Outstanding work</h3>{pending.length ? <ul className="prototype-work-list">{pending.slice(0, 5).map(task => <li key={task.id}><button type="button" onClick={() => onOpenTask(task.id)}>{task.title}</button></li>)}</ul> : <p>No outstanding tasks.</p>}<button className="btn btn-secondary" onClick={() => onNavigate("plan")}>Open plan</button></article>
-      <article className="prototype-panel"><h3>Blockers</h3>{project.blockers.length ? <ul>{project.blockers.map(blocker => <li key={blocker.id}>{blocker.description}</li>)}</ul> : <p>No blockers recorded.</p>}<button className="btn btn-secondary" onClick={() => onNavigate("activity")}>Manage blockers</button></article>
-      <ScheduledWork tasks={pending} onOpenTask={onOpenTask} />
-    </div>}
-    {editing && <form className="prototype-panel prototype-form" onSubmit={submit} aria-label="Edit project brief"><h3>Edit project brief</h3>{extendedBrief && <><p>Write what you know. Leave uncertain fields blank and record the question below.</p>
+    {editing && <form className="prototype-panel prototype-form" onSubmit={submit} aria-label="Edit project brief"><h3>Edit project brief</h3><p>Write what you know. Leave uncertain fields blank and record the question below.</p>
       <div className="prototype-form-grid">{[['description','Project summary'],['client','Client / group (blank for personal)'],['phase','Current phase'],['problem','What problem are you solving?'],['target_user','Who is this for?'],['outcome','What outcome would make it useful?']].map(([key,label]) => <label key={key}>{label}<input autoFocus={key === 'description'} readOnly={saving} value={draft[key]} onChange={e => setDraft({ ...draft, [key]: e.target.value })}/></label>)}</div>
-      <label>Open questions — one per line<textarea rows={3} readOnly={saving} value={draft.open_questions} onChange={e => setDraft({ ...draft, open_questions:e.target.value })}/></label></>}
-      {!extendedBrief && <label>Project summary<textarea autoFocus rows={4} value={draft.description} readOnly={saving} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label>}
+      <label>Open questions — one per line<textarea rows={3} readOnly={saving} value={draft.open_questions} onChange={e => setDraft({ ...draft, open_questions:e.target.value })}/></label>
       {error && <p role="alert">{error}</p>}
       <div className="prototype-actions"><button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save project brief"}</button><button className="btn btn-secondary" type="button" disabled={saving} onClick={() => setEditing(false)}>Cancel brief edit</button></div>
     </form>}

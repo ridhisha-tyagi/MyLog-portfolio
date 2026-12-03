@@ -48,18 +48,13 @@ export default function TopNav({
               onClick={onOpenSearch}
               title="Search tasks, decisions, notes, and evidence (Ctrl/Cmd+K)"
             >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
               <span>Search</span>
             </button>
           )}
-
-          <button
-            type="button"
-            className="btn-quick-log"
-            onClick={() => onOpenQuickLog('ai')}
-            title="Log development update with AI organizer"
-          >
-            <span>Log update</span>
-          </button>
 
           <button
             type="button"
@@ -89,6 +84,15 @@ export default function TopNav({
               <span>+ Reminder</span>
             </button>
           )}
+
+          <button
+            type="button"
+            className="btn-quick-log"
+            onClick={() => onOpenQuickLog('ai')}
+            title="Log development update with AI organizer"
+          >
+            <span>Log update</span>
+          </button>
         </div>
 
         <button
@@ -99,7 +103,11 @@ export default function TopNav({
           title={currentProject?.isPrototype ? 'Use Reset session edits to restore this workspace' : 'Delete this workspace'}
           aria-label="Delete workspace"
         >
-          🗑️
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 6h18" />
+            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+          </svg>
         </button>
       </div>
     </header>

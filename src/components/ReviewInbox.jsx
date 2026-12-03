@@ -8,6 +8,14 @@ import { WORK_STATES } from '../prototype/workspace'
 
 function describeProposalItem(item) {
   if (item.kind === 'task_status') return { badge: 'Task status', title: `${item.task_title || item.task_id} → ${WORK_STATES[item.work_status] || item.work_status}`, detail: item.note || '' }
+  if (item.kind === 'task_edit') {
+    const parts = []
+    if (item.assignee) parts.push(`Assignee: ${item.assignee}`)
+    if (item.priority) parts.push(`Priority: ${item.priority}`)
+    if (item.archived) parts.push('Archive task')
+    return { badge: 'Task update', title: item.task_title || item.task_id, detail: parts.join(' · ') }
+  }
+  if (item.kind === 'scope_add') return { badge: item.field === 'outOfScope' ? 'Out of scope' : item.field === 'rules' ? 'Project rule' : 'In scope', title: item.value, detail: 'Proposed scope/guardrail addition.' }
   if (item.kind === 'new_task') return { badge: 'New task', title: item.title, detail: item.description || '' }
   if (item.kind === 'decision') return { badge: 'Decision (ADR)', title: item.title, detail: `${item.decision}${item.reasoning ? ` · ${item.reasoning}` : ''}` }
   if (item.kind === 'blocker') return { badge: 'Blocker', title: item.description, detail: item.resolution_needed || '' }

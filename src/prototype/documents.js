@@ -25,11 +25,26 @@ export function documentDraft(project, document) {
 }
 
 export function createDocumentFixture(project) {
+  const allTasks = tasks(project)
+  const focusTask = allTasks.find(t => t.work_status !== 'accepted_done') || allTasks[0]
+  const firstDecision = (project.decisions || [])[0]
   return [
     { id: 'sample-doc-brief', title: 'Product brief', kind: 'brief', decision_ids: [] },
-    { id: 'sample-doc-architecture', title: 'Architecture notes', kind: 'architecture', decision_ids: ['sample-decision-size'] },
-    { id: 'sample-doc-status', title: 'Development status', kind: 'status', task_id: 'sample-task-import', decision_ids: [] },
-  ].map(document => ({ ...document, revisions: [{ number: 1, content: document.kind === 'status' ? '# Development status\n\nCSV preview work is planned. No implementation results recorded yet.' : documentDraft(project, document), source_snapshot: document.kind === 'status' ? 'before-development-session' : documentSources(project, document), date: '2026-11-02', reason: 'Initial sample document', author: 'Sample fixture' }] }))
+    { id: 'sample-doc-architecture', title: 'Architecture notes', kind: 'architecture', decision_ids: firstDecision ? [firstDecision.id] : [] },
+    { id: 'sample-doc-status', title: 'Development status', kind: 'status', task_id: focusTask?.id || '', decision_ids: [] },
+  ].map(document => ({
+    ...document,
+    revisions: [{
+      number: 1,
+      content: document.kind === 'status'
+        ? `# Development status\n\nTask: ${focusTask?.title || 'No active task yet'}\nInitial snapshot recorded before the latest review cycle.`
+        : documentDraft(project, document),
+      source_snapshot: document.kind === 'status' ? 'before-development-session' : documentSources(project, document),
+      date: '2026-11-02',
+      reason: 'Initial sample document',
+      author: 'Sample fixture',
+    }],
+  }))
 }
 
 // All writes stay inside the existing sample adapter. Return null for other routes.

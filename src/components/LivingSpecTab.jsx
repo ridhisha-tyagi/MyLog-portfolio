@@ -1,91 +1,12 @@
 import { useState } from 'react'
 import MeetingNotes from './MeetingNotes'
-import { useDraftGuard } from '../utils/draftGuard'
-import { canSavePlanningFields } from '../utils/planningCapabilities'
 
-export default function LivingSpecTab(props) {
-  return props.currentProject.isPrototype ? <SampleLivingSpec {...props} /> : <SavedKnowledge {...props} />
-}
-
-const scopeFields = [
-  ['In scope', 'inScope'],
-  ['Out of scope', 'outOfScope'],
-  ['Constraints', 'rules'],
-]
-
-function SavedKnowledge({ currentProject, onNavigate, onSaveBrief }) {
-  const [draft, setDraft] = useState(null)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const canEdit = canSavePlanningFields(currentProject, 'editableScope')
-  const saved = Object.fromEntries(scopeFields.map(([, field]) =>
-    [field, Array.isArray(currentProject[field]) ? currentProject[field].join('\n') : '']))
-  useDraftGuard(draft !== null && !scopeFields.every(([, field]) => draft[field] === saved[field]), () => setDraft(null))
-
-  async function saveScope(event) {
-    event.preventDefault()
-    if (!draft || !canEdit || saving) return
-    setSaving(true)
-    setError('')
-    try {
-      const changes = Object.fromEntries(scopeFields.map(([, field]) =>
-        [field, draft[field].split('\n').map(line => line.trim()).filter(Boolean)]))
-      await onSaveBrief(changes)
-      setDraft(null)
-      setNotice('Scope and constraints saved.')
-    } catch (saveError) {
-      setError(saveError.message)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <section id="knowledge-definition" className="tab-pane prototype-panel" aria-label="Saved project knowledge">
-      <span className="spec-tag">SAVED PROJECT KNOWLEDGE</span>
-      <h2>Project brief</h2>
-      <p>{currentProject.description || 'Add a project summary in Overview.'}</p>
-      <button type="button" className="btn btn-secondary" onClick={() => onNavigate('overview')}>Open Overview to edit</button>
-      <h3>Scope and constraints</h3>
-      {!draft && scopeFields.map(([label, field]) => {
-        const items = currentProject[field]
-        return (
-        <div key={label}>
-          <h4>{label}</h4>
-          {Array.isArray(items)
-            ? items.length ? <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p>None recorded.</p>
-            : <p>Saved {label.toLowerCase()} fields are unavailable for this project.</p>}
-        </div>
-        )
-      })}
-      {canEdit && !draft && <button type="button" className="btn btn-secondary" onClick={() => {
-        setDraft(saved)
-        setNotice('')
-        setError('')
-      }}>Edit scope and constraints</button>}
-      {canEdit && draft && <form className="prototype-form" onSubmit={saveScope}>
-        {scopeFields.map(([label, field]) => <label key={field}>{label} (one entry per line)
-          <textarea rows={3} value={draft[field]} readOnly={saving} onChange={event => setDraft({ ...draft, [field]: event.target.value })} />
-        </label>)}
-        {error && <p role="alert">{error}</p>}
-        <div className="prototype-inline-actions">
-          <button className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save scope and constraints'}</button>
-          <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => setDraft(null)}>Cancel</button>
-        </div>
-      </form>}
-      {notice && <p role="status">{notice}</p>}
-    </section>
-  )
-}
-
-function SampleLivingSpec({
+export default function LivingSpecTab({
   currentProject,
   projectDescInput,
   setProjectDescInput,
   handleCommitProjectDescription,
   onScopeChange,
-  onSaveBrief,
   onFollowupChange,
   sourceNoteId,
   onOpenTask,

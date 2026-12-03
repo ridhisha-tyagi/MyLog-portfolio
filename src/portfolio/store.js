@@ -1,4 +1,6 @@
-import { createSampleProject, createSampleWorkspace, SAMPLE_PROJECT_ID } from '../prototype/workspace.js'
+import { createSampleProject, createSampleWorkspace } from '../prototype/workspace.js'
+import { SIMULATION_IDS } from '../prototype/simulations.js'
+import { processLillyMessage } from '../prototype/assistant.js'
 import { createDocumentFixture } from '../prototype/documents.js'
 
 export const STORAGE_KEY = 'mylog-portfolio-v1'
@@ -136,7 +138,9 @@ export function createPortfolioStore(storage) {
       }
     }
   } catch { storageAvailable = false }
-  if (!workspaces.size) workspaces.set(SAMPLE_PROJECT_ID, createSampleWorkspace())
+  if (!workspaces.size) {
+    for (const simId of SIMULATION_IDS) workspaces.set(simId, createSampleWorkspace(createSampleProject(simId)))
+  }
 
   function persist() {
     try {
@@ -156,7 +160,7 @@ export function createPortfolioStore(storage) {
     workspace(id) { const workspace = workspaces.get(id); return workspace ? wrap(workspace) : null },
     reset() {
       workspaces.clear()
-      workspaces.set(SAMPLE_PROJECT_ID, createSampleWorkspace())
+      for (const simId of SIMULATION_IDS) workspaces.set(simId, createSampleWorkspace(createSampleProject(simId)))
       persist()
     },
     async request(url, options = {}) {
@@ -165,6 +169,12 @@ export function createPortfolioStore(storage) {
       let body
       try { body = JSON.parse(options.body || '{}') } catch { return response({ error: 'Invalid form data.' }, 400) }
       if (path === '/api/health') return response({ hasApiKey: false, model: 'Portfolio simulation', ready: true })
+      if (path === '/api/assistant/ask' && method === 'POST') {
+        const snapshots = [...workspaces.values()].map(w => w.snapshot())
+        const active = body.projectId ? snapshots.find(p => p.id === body.projectId) : null
+        const outcome = processLillyMessage(String(body.text || ''), active, snapshots, body.uiContext || null)
+        return response(outcome)
+      }
       if (path === '/api/projects/import' && method === 'POST') {
         const incoming = body?.format === 'mylog-prototype-export-v1' && body.project ? body.project : (body?.project || body)
         if (!incoming || typeof incoming.name !== 'string' || !incoming.name.trim() || !Array.isArray(incoming.stages)) {

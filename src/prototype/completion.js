@@ -1,13 +1,15 @@
+import { processLillyMessage } from './assistant.js'
+
 export const completionTasks = project => (project.stages || []).flatMap(stage => (stage.milestones || []).flatMap(milestone => milestone.tasks || []))
 
 export function completionFixture(project) {
   return {
-    bugs: [{ id: 'sample-bug-rows', title: 'Invalid row has no row number', steps: 'Preview a CSV with an invalid fourth row.', expected: 'Identify row 4 and explain the error.', actual: 'Error omits the row number.', severity: 'high', status: 'open', task_id: 'sample-task-import' }],
-    feedback: [],
-    completeness: ['Scope and non-goals reviewed', 'Acceptance criteria reviewed', 'Verification coverage reviewed', 'Privacy and recovery reviewed'].map((title, index) => ({ id: `sample-check-${index}`, title, status: 'pending', reason: '' })),
-    preferences: { muted: false, digest: true, capture: false, capture_mode: 'disconnected' },
-    queued_activity: [],
-    decision_versions: Object.fromEntries((project.decisions || []).map(item => [item.id, [{ ...item, revision: 1 }]])),
+    bugs: project.bugs || [],
+    feedback: project.feedback || [],
+    completeness: project.completeness || ['Scope and non-goals reviewed', 'Acceptance criteria reviewed', 'Verification coverage reviewed', 'Privacy and recovery reviewed'].map((title, index) => ({ id: `sample-check-${index}`, title, status: 'pending', reason: '' })),
+    preferences: project.preferences || { muted: false, digest: true, capture: false, capture_mode: 'disconnected' },
+    queued_activity: project.queued_activity || [],
+    decision_versions: project.decision_versions || Object.fromEntries((project.decisions || []).map(item => [item.id, [{ ...item, revision: 1 }]])),
     recovery_checkpoint: false,
     story_fixed: false,
   }
@@ -86,15 +88,31 @@ function buildUpdateProposalFromText(rawText, project) {
 
 export function changeCompletion(project, parts, method, body, record) {
   const [collection, id, action] = parts
-  if (!['story', 'bugs', 'feedback', 'completeness', 'preferences', 'capture', 'assistant', 'subtasks', 'sources', 'proposals'].includes(collection)) return null
+  if (!['story', 'bugs', 'feedback', 'completeness', 'preferences', 'capture', 'assistant', 'subtasks', 'sources', 'proposals', 'tour'].includes(collection)) return null
   const result = (status, error) => ({ status, error })
   const fail = message => result(400, message)
   const text = value => typeof value === 'string' && Boolean(value.trim())
   const tasks = completionTasks(project)
 
+  if (collection === 'tour' && method === 'POST') {
+    if ('dismissed' in body) project.tour_dismissed = Boolean(body.dismissed)
+    if (typeof body.skip_step === 'string') {
+      project.tour_skipped ||= []
+      if (!project.tour_skipped.includes(body.skip_step)) project.tour_skipped.push(body.skip_step)
+    }
+    if (typeof body.unskip_step === 'string') {
+      project.tour_skipped = (project.tour_skipped || []).filter(id => id !== body.unskip_step)
+    }
+    if (body.reset) {
+      project.tour_dismissed = false
+      project.tour_skipped = []
+    }
+    return result(200)
+  }
+
   if (collection === 'sources' && method === 'POST') {
     project.integrations ||= {
-      github: { authorized: false, account: 'demo-builder', repository: '', available_repositories: ['demo-builder/pocket-ledger'], permissions: ['Read repository metadata', 'Read commits & branches', 'Read pull requests & checks'], last_synced: null },
+      github: { authorized: false, account: 'demo-builder', repository: '', available_repositories: ['demo-builder/pilot-app'], permissions: ['Read repository metadata', 'Read commits & branches', 'Read pull requests & checks'], last_synced: null },
       codex: { connected: false, pairing_code: 'MYLOG-SAMPLE-4821', paired_checkout: '', token_issued: false, last_report_at: null },
     }
     if (id === 'github' && action === 'authorize') {
@@ -140,15 +158,31 @@ export function changeCompletion(project, parts, method, body, record) {
   }
 
   if (collection === 'story' && id === 'fix' && method === 'POST') {
-    if (!tasks.some(task => task.id === 'sample-task-import')) return fail('The CSV walkthrough task is unavailable in this project.')
+    const targetTask = tasks.find(t => t.verification_status === 'failed' || t.work_status === 'reported_done' || t.work_status === 'blocked') || tasks[0]
+    if (!targetTask) return fail('Add at least one task before loading a simulated fix.')
     if (!project.story_fixed) {
-      project.repository.head = 'sample-c83fa02'
-      const fields = { task_id: 'sample-task-import', session_id: 'sample-session-fix', commit: project.repository.head }
-      record('Fix missing row numbers in CSV validation.', { ...fields, source: 'git', kind: 'commit', files: ['src/import/preview.js'] })
-      record('CSV validation: 9 checks passed, including invalid row numbers. Other coverage remains unverified.', { ...fields, source: 'test', kind: 'test_result', result: 'passed' })
-      project.sessions.push({ id: 'sample-session-fix', task_id: fields.task_id, source: 'agent', objective: 'Fix invalid-row reporting', reported_work: 'Row-number fix reported with a new sample test result.', discoveries: 'Previous passing evidence belonged to an older commit.', blockers: 'Column mapping still needs owner review.', remaining_work: 'Review date formats, inspect coverage and decide whether to accept completion.', date: '2026-11-02', revision: 0 })
-      const bug = project.bugs.find(item => item.id === 'sample-bug-rows')
-      if (bug) bug.status = 'fix_reported'
+      const nextCommit = `fix-${crypto.randomUUID().slice(0, 7)}`
+      project.repository ||= { id: 'sim-repo', name: project.name, branch: 'main', head: nextCommit }
+      project.repository.head = nextCommit
+      const fields = { task_id: targetTask.id, session_id: `session-fix-${crypto.randomUUID().slice(0, 6)}`, commit: nextCommit }
+      record(`Commit fix for "${targetTask.title}".`, { ...fields, source: 'git', kind: 'commit', files: ['src/fix-patch.js'] })
+      record(`Checks passed on ${nextCommit} for "${targetTask.title}". Earlier failing checks are now stale; review coverage before accepting.`, { ...fields, source: 'test', kind: 'test_result', result: 'passed' })
+      project.sessions.push({
+        id: fields.session_id,
+        task_id: fields.task_id,
+        source: 'agent',
+        agent: 'Codex (simulated)',
+        objective: `Fix failing check on "${targetTask.title}"`,
+        reported_work: `Applied fix on ${nextCommit} with passing sample check.`,
+        discoveries: 'Previous failing evidence belonged to an earlier commit.',
+        blockers: 'None reported.',
+        remaining_work: 'Owner review needed to verify coverage and accept completion.',
+        date: '2026-11-02',
+        status: 'active',
+        revision: 0,
+      })
+      const openBug = (project.bugs || []).find(item => item.task_id === targetTask.id && item.status === 'open')
+      if (openBug) openBug.status = 'fix_reported'
       project.story_fixed = true
     }
     return result(200)
@@ -260,6 +294,21 @@ export function changeCompletion(project, parts, method, body, record) {
             task.revision = (task.revision || 0) + 1
             applied++
           }
+        } else if (item.kind === 'task_edit') {
+          const task = tasks.find(t => t.id === item.task_id)
+          if (task) {
+            if ('assignee' in item) task.assignee = item.assignee
+            if ('priority' in item) task.priority = item.priority
+            if ('archived' in item) task.archived = Boolean(item.archived)
+            task.revision = (task.revision || 0) + 1
+            applied++
+          }
+        } else if (item.kind === 'scope_add') {
+          if (['inScope', 'outOfScope', 'rules'].includes(item.field) && item.value) {
+            project[item.field] ||= []
+            if (!project[item.field].includes(item.value)) project[item.field].push(item.value)
+            applied++
+          }
         } else if (item.kind === 'new_task') {
           let milestone = project.stages[0]?.milestones?.[0]
           if (!milestone) {
@@ -268,7 +317,7 @@ export function changeCompletion(project, parts, method, body, record) {
             project.stages.push(stage)
             milestone = stage.milestones[0]
           }
-          const newTask = { id: `sample-${crypto.randomUUID()}`, title: item.title, description: item.description || '', acceptance_criteria: [], priority: 'normal', due_date: '', work_status: 'planned', verification_status: 'not_run', dependencies: [], decision_ids: [], revision: 0, completed: false }
+          const newTask = { id: `sample-${crypto.randomUUID()}`, title: item.title, description: item.description || '', acceptance_criteria: [], priority: 'normal', due_date: '', work_status: 'planned', verification_status: 'not_run', dependencies: [], decision_ids: [], assignee: item.assignee || '', tags: [], estimate: '', archived: false, comments: [], attachments: [], revision: 0, completed: false }
           milestone.tasks.push(newTask)
           project.stages[0].tasks = project.stages[0].milestones.flatMap(m => m.tasks)
           project.stages[0].complete = false
@@ -441,19 +490,21 @@ export function changeCompletion(project, parts, method, body, record) {
   }
   if (collection === 'assistant' && id === 'explain' && method === 'POST') {
     if (!text(body.text)) return fail('Enter a message.')
-    const proposal = buildUpdateProposalFromText(body.text, project)
-    project.update_proposals ||= []
-    project.update_proposals.push(proposal)
-    const itemList = proposal.items.map(item => {
-      if (item.kind === 'decision') return `Decision: "${item.title}"`
-      if (item.kind === 'blocker') return `Blocker: "${item.description}"`
-      if (item.kind === 'open_question') return `Open question: "${item.question}"`
-      if (item.kind === 'task_status') return `Task update: "${item.task_title}" → ${item.work_status}`
-      return `New task: "${item.title}"`
-    }).join('; ')
+    const outcome = processLillyMessage(
+      body.text,
+      project,
+      Array.isArray(body.allProjects) ? body.allProjects : [],
+      body.uiContext || null,
+    )
+    if (outcome.proposal) {
+      project.update_proposals ||= []
+      project.update_proposals.push(outcome.proposal)
+    }
+    const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    project.chat_messages ||= []
     project.chat_messages.push(
-      { role: 'user', text: body.text.trim(), timestamp: 'Sample clock' },
-      { role: 'assistant', text: `I parsed your update into a reviewable proposal (${itemList}). Nothing in your plan or verification evidence changed yet—open the Review tab to approve or edit each item.`, timestamp: 'Sample clock' },
+      { role: 'user', text: body.text.trim(), timestamp: stamp },
+      { role: 'assistant', text: outcome.reply, timestamp: stamp },
     )
     return result(200)
   }

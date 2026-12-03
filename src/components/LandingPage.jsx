@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SIMULATION_CATALOG } from '../prototype/simulations'
 
 export default function LandingPage({
   projects,
@@ -7,7 +8,6 @@ export default function LandingPage({
   onImportProject,
   onDeleteProject,
   onRenameProject,
-  onOpenDownloadModal,
   theme,
   setTheme,
   userEmail = 'Local workspace · authentication not connected',
@@ -124,27 +124,16 @@ export default function LandingPage({
       {/* 1. Global Navigation Bar */}
       <header className="landing-header">
         <div className="landing-brand-group">
-          <div className="brand-dot-pulse"></div>
-          <div>
-            <h1 className="landing-brand-title">MyLog</h1>
-            <span className="landing-brand-tagline">Product Development & Living Documentation Cockpit</span>
-          </div>
+          <span className="sidebar-logo-mark" aria-hidden="true">M</span>
+          <h1 className="landing-brand-title">MyLog</h1>
         </div>
 
         <div className="landing-header-actions">
-          {onSignOut && <button type="button" className="btn btn-secondary" disabled={signingOut} onClick={onSignOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>}
-          {/* User Profile Pill */}
-          <div className="landing-user-profile" title="Local developer workspace">
-            <div className="user-avatar-circle">
-              {userEmail.slice(0, 2).toUpperCase()}
-            </div>
-            <div className="user-info-text">
-              <span className="user-name">Developer Workspace</span>
-              <span className="user-email-tag">{userEmail}</span>
-            </div>
-          </div>
+          {onSignOut && <button type="button" className="btn btn-secondary btn-sm" disabled={signingOut} onClick={onSignOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>}
+          <span className="landing-owner-tag" title="Local developer workspace">
+            {userEmail}
+          </span>
 
-          {/* Theme Selector */}
           <div className="landing-theme-picker">
             <select
               value={theme}
@@ -152,44 +141,44 @@ export default function LandingPage({
               className="theme-select-input"
               aria-label="Color Theme"
             >
-              <option value="sakura-light">🌸 Sakura Light</option>
-              <option value="sakura-dark">🌙 Sakura Dark</option>
-              <option value="sapphire">🔷 Sapphire Dark</option>
-              <option value="crimson">🔴 Crimson Dark</option>
+              <option value="sakura-light">Light</option>
+              <option value="sakura-dark">Dark</option>
+              <option value="sapphire">Sapphire</option>
+              <option value="crimson">Crimson</option>
             </select>
           </div>
 
-          {/* Settings Icon Button */}
           <button
             type="button"
             className="landing-icon-only-btn"
             onClick={() => setShowSettingsModal(true)}
-            title="System & AI Settings"
+            title="Workspace settings"
             aria-label="Settings"
           >
-            ⚙️
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
           </button>
         </div>
       </header>
 
-      {/* 2. Main Content: Top Hero & Stats followed by Workspaces & Integrations */}
+      {/* 2. Main Content: Top Hero followed by Workspaces */}
       <main className="landing-main-content">
-        {/* Top Hero Overview Section */}
         <section className="landing-hero-section">
           <div className="hero-welcome">
-            <span className="hero-status-pill">
-              <span className="status-live-dot"></span>
+            <p className="hero-kicker">
               {serverHealth.ready
                 ? (serverHealth.model === 'Portfolio simulation'
-                    ? 'Interactive portfolio · Local browser persistence'
+                    ? 'Development memory cockpit · Local browser persistence'
                     : serverHealth.connected
-                      ? (serverHealth.hasApiKey ? 'Server reachable · AI key configured' : 'Server reachable · Simulated AI mode')
+                      ? (serverHealth.hasApiKey ? 'Connected workspace · AI enabled' : 'Connected workspace · Simulated AI')
                       : 'Server unavailable')
                 : 'Initializing workspace…'}
-            </span>
+            </p>
             <h2 className="hero-title">Product Development Workspaces</h2>
             <p className="hero-subtext">
-              Development memory for solo builders working with AI coding tools: define your brief, connect read-only sources, track commits vs. test evidence, review proposals, and resume with context.
+              Explore 3 realistic mid-project simulations (a marketing website, a developer CLI tool, and a small-team SaaS product) with step-by-step walkthroughs, or create your own workspace. Ask Lilly anytime to explain project status or draft reviewable edits.
             </p>
           </div>
         </section>
@@ -210,10 +199,13 @@ export default function LandingPage({
                 </select>
               </label>}
               <div className="search-box-wrapper">
-                <span className="search-icon" aria-hidden="true">🔍</span>
+                <svg className="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
                 <input
                   type="text"
-                  placeholder="Filter workspaces by title or description..."
+                  placeholder="Filter workspaces..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="search-box-input"
@@ -286,28 +278,36 @@ export default function LandingPage({
                   <article key={project.id} className="workspace-project-card">
                     {/* Card Top Row */}
                     <div className="project-card-header">
-                      <div className="project-badge-icon">
-                        {project.name.charAt(0).toUpperCase()}
-                      </div>
+                      <span className="project-card-kicker">
+                        {SIMULATION_CATALOG[project.id]?.badge || project.phase || 'Workspace'}
+                      </span>
                       <div className="project-card-actions" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           className="card-mini-btn"
                           title="Rename workspace"
+                          aria-label={`Rename ${project.name}`}
                           onClick={() => {
                             setEditingCardId(project.id)
                             setEditingCardName(project.name)
                           }}
                         >
-                          ✏️
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                          </svg>
                         </button>
                         <button
                           type="button"
                           className="card-mini-btn danger"
                           title="Delete workspace"
+                          aria-label={`Delete ${project.name}`}
                           onClick={() => onDeleteProject(project)}
                         >
-                          🗑️
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M3 6h18" />
+                            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                          </svg>
                         </button>
                       </div>
                     </div>
@@ -350,7 +350,13 @@ export default function LandingPage({
                       <p className="project-card-desc">
                         {project.description || 'Living development workspace and AI documentation context.'}
                       </p>
-                      {project.client?.trim() && <p className="project-card-desc">{project.client.trim()}</p>}
+                      {(SIMULATION_CATALOG[project.id]?.highlights || project.client?.trim()) && (
+                        <p className="project-card-highlights">
+                          {SIMULATION_CATALOG[project.id]
+                            ? SIMULATION_CATALOG[project.id].highlights
+                            : project.client.trim()}
+                        </p>
+                      )}
                     </div>
 
                     {/* Progress Bar & Stats */}
@@ -379,7 +385,16 @@ export default function LandingPage({
                     </div>
 
                     {/* Card Footer: Enter Workspace CTA */}
-                    <div className="project-card-footer">
+                    <div className="project-card-footer project-card-footer-actions">
+                      {SIMULATION_CATALOG[project.id] && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => onSelectProject(project.id, { startTour: true })}
+                        >
+                          Guided tour
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn-enter-workspace"
@@ -642,27 +657,6 @@ export default function LandingPage({
                 </div>
               </div>
 
-              <div className="settings-item">
-                <div className="settings-item-header">
-                  <span className="settings-item-title">Desktop Application</span>
-                </div>
-                <div className="settings-item-content">
-                  <p className="settings-item-sub">
-                    Run MyLog directly as a standalone desktop app or download the Windows installer build.
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{ marginTop: '0.4rem' }}
-                    onClick={() => {
-                      setShowSettingsModal(false)
-                      onOpenDownloadModal()
-                    }}
-                  >
-                    Open Desktop App Options
-                  </button>
-                </div>
-              </div>
             </div>
 
             <div className="modal-actions-row" style={{ marginTop: '0.75rem', justifyContent: 'flex-end' }}>

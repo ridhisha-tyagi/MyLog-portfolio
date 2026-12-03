@@ -2,14 +2,10 @@ import { useEffect, useState } from 'react'
 import DevelopmentContinuity, { SampleSourceConnections, TaskEvidence } from './DevelopmentContinuity'
 import { projectTasks } from '../prototype/workspace'
 import PrototypeCompletion from './PrototypeCompletion'
-import WorkspaceConnection from './WorkspaceConnection'
 
 export default function MonitorTab({
   currentProject,
-  serverHealth,
-  signedIn,
   projectBlockers,
-  projectHistory,
   isAddingBlocker,
   setIsAddingBlocker,
   newBlockerForm,
@@ -41,48 +37,44 @@ export default function MonitorTab({
       {/* Pane Banner */}
       <div className="ledger-header">
         <div>
-          <span className="spec-tag">{currentProject.isPrototype ? 'DEVELOPMENT ACTIVITY · SIMULATED INTEGRATIONS' : 'PROJECT ACTIVITY'}</span>
+          <span className="spec-tag">DEVELOPMENT ACTIVITY · SIMULATED INTEGRATIONS</span>
           <h2>Development Monitor &amp; Health Cockpit</h2>
           <p className="spec-sub">
-            {currentProject.isPrototype ? 'Connect read-only GitHub & Codex sources, inspect coding sessions, and compare completion claims against commits and test results.' : 'Review workspace activity, project blockers, and saved updates.'}
+            Connect read-only GitHub &amp; Codex sources, inspect coding sessions, and compare completion claims against commits and test results.
           </p>
         </div>
       </div>
 
-      {currentProject.isPrototype && (
-        <nav className="workspace-subtabs" aria-label="Activity sections">
-          {[
-            ['timeline', `Sessions & Timeline (${currentProject.sessions?.length || 0})`],
-            ['sources', `Sources & Permissions (${currentProject.integrations?.github?.authorized ? 'Connected' : 'Setup'})`],
-            ['evidence', `Evidence & Blockers (${evidenceTasks.length + projectBlockers.length})`],
-          ].map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`workspace-subtab-btn ${subTab === id ? 'active' : ''}`}
-              onClick={() => setSubTab(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-      )}
+      <nav className="workspace-subtabs" aria-label="Activity sections">
+        {[
+          ['timeline', `Sessions & Timeline (${currentProject.sessions?.length || 0})`],
+          ['sources', `Sources & Permissions (${currentProject.integrations?.github?.authorized ? 'Connected' : 'Setup'})`],
+          ['evidence', `Evidence & Blockers (${evidenceTasks.length + projectBlockers.length})`],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={`workspace-subtab-btn ${subTab === id ? 'active' : ''}`}
+            onClick={() => setSubTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
 
-      {!currentProject.isPrototype && <WorkspaceConnection key={currentProject.id} projectId={currentProject.id} serverHealth={serverHealth} signedIn={signedIn} />}
-      {currentProject.isPrototype && subTab === 'sources' && (
+      {subTab === 'sources' && (
         <SampleSourceConnections project={currentProject} onChange={onFollowupChange}/>
       )}
-      {currentProject.isPrototype && subTab === 'timeline' && <>
+      {subTab === 'timeline' && <>
         <PrototypeCompletion mode="activity" project={currentProject} onChange={onFollowupChange} onOpenTask={onOpenTask} onNavigate={onNavigate}/>
         <DevelopmentContinuity project={currentProject} onChange={onFollowupChange} onOpenTask={onOpenTask} onNavigate={onNavigate}/>
       </>}
-      {currentProject.isPrototype && subTab === 'evidence' && (
+      {subTab === 'evidence' && (
         evidenceTasks.length
           ? evidenceTasks.map(task => <TaskEvidence key={task.id} project={currentProject} taskId={task.id}/>)
           : <p className="prototype-panel">No task commit or test evidence recorded yet. Simulate a session in Sessions &amp; Timeline to inspect evidence vs. claims.</p>
       )}
-      {/* Active Blockers Section (shown in Evidence & Blockers for prototype, or always for backend) */}
-      {(!currentProject.isPrototype || subTab === 'evidence') && (
+      {subTab === 'evidence' && (
       <div className="monitor-blockers-section">
         <div className="section-head-with-action">
           <div>
@@ -230,45 +222,6 @@ export default function MonitorTab({
               </div>
             )
           })}
-        </div>
-      </div>
-      )}
-
-      {/* Daily Development Log / History (for non-prototype workspaces) */}
-      {!currentProject.isPrototype && (
-      <div className="monitor-history-section">
-        <h3>Recorded activity ({projectHistory.length})</h3>
-        <p className="spec-desc-sub">Updates saved after review appear here.</p>
-
-        <div className="history-timeline">
-          {projectHistory.length === 0 && (
-            <div className="record-empty-state">
-              No updates have been recorded yet.
-            </div>
-          )}
-
-          {[...projectHistory].reverse().map((hist) => (
-            <div key={hist.id} className="history-entry">
-              <div className="history-bullet-col">
-                <span className="history-bullet" aria-hidden="true"></span>
-                <span className="history-trail-line" aria-hidden="true"></span>
-              </div>
-              <div className="history-entry-content">
-                <div className="history-entry-head">
-                  <span className="history-date">{hist.date}</span>
-                  <span className="history-changes-badge">
-                    {hist.applied_count} change{hist.applied_count === 1 ? '' : 's'} logged
-                  </span>
-                </div>
-                <h4 className="history-summary">{hist.summary}</h4>
-                {hist.details && (
-                  <div className="history-details-pre">
-                    {hist.details}
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
         </div>
       </div>
       )}

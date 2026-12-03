@@ -2,11 +2,21 @@ import { useEffect, useState } from 'react'
 import App from '../App'
 import EmailAccess, { isEmailAccessPath } from './EmailAccess'
 import { authRequest } from './api'
-import { PublicStatusPage } from '../components/ProjectStatusSharing'
 import { portfolioFetch } from '../portfolio/network.js'
 
 export default function WorkspaceEntry() {
-  return window.location.pathname === '/status' ? <PublicStatusPage /> : <OwnerWorkspaceEntry />
+  if (window.location.pathname === '/status') {
+    return (
+      <main className="email-access">
+        <section className="prototype-panel email-access-card">
+          <h1>Status unavailable</h1>
+          <p>Published status links are unavailable in this local portfolio preview.</p>
+          <a href="/">Return to workspaces</a>
+        </section>
+      </main>
+    )
+  }
+  return <OwnerWorkspaceEntry />
 }
 
 function OwnerWorkspaceEntry() {

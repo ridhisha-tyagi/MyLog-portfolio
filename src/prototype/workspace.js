@@ -1,10 +1,9 @@
-// Browser-memory fixture only. This module has no network or storage access.
-import { createContinuityFixture } from './continuity.js'
 import { createDocumentFixture, changeDocument } from './documents.js'
 import { changeSharing } from './sharing.js'
 import { completionFixture, changeCompletion } from './completion.js'
 import { createsDependencyCycle } from './readiness.js'
-export const SAMPLE_PROJECT_ID = 'prototype-expense-tracker'
+import { createSimulationProject, DEFAULT_SIMULATION_ID, SIMULATION_IDS } from './simulations.js'
+export const SAMPLE_PROJECT_ID = DEFAULT_SIMULATION_ID
 export const SAMPLE_DATE = '2026-11-02'
 export const WORK_STATES = { planned: 'Not started', in_progress: 'In progress', blocked: 'Blocked', reported_done: 'Reported complete', accepted_done: 'Accepted complete' }
 export const EFFORT_SIZES = ['', 'XS', 'S', 'M', 'L']
@@ -21,66 +20,18 @@ export function taskReadiness(task, tasks) {
   return reasons
 }
 export const isOverdue = task => Boolean(task.due_date && task.due_date < SAMPLE_DATE && task.work_status !== 'accepted_done')
-export const PERSONAL_SAMPLE = { name: 'Reading Notes', group: 'Personal', description: 'A place to collect reading notes. Grouping preview only; no connected workflow in this slice.' }
 
-export function createSampleProject() {
-  const task = { id: 'sample-task-import', title: 'Import expense CSV with useful validation errors', completed: false, sort_order: 0,
-    description: 'Preview a CSV before saving expenses, and explain every invalid row so the freelancer can correct it.',
-    acceptance_criteria: ['Preview valid rows before saving.', 'Identify each invalid row by number and explain the error.', 'Reject files larger than 2 MB with a clear message.'],
-    priority: 'high', due_date: '2026-11-04', work_status: 'planned', verification_status: 'not_run', dependencies: ['sample-task-columns'], decision_ids: ['sample-decision-size'],
-    assignee: '', tags: ['csv', 'validation'], estimate: 'M', archived: false,
-    comments: [{ id: 'sample-comment-1', author: 'You (Owner)', text: 'Keep preview errors anchored to original CSV 1-based row numbers before adding multi-file support.', created_at: '2026-11-01T15:30:00Z' }],
-    attachments: [], revision: 0,
-  }
-  const dependency = { id: 'sample-task-columns', title: 'Confirm CSV column mapping', completed: false, description: 'Agree which date, amount and description columns the first import accepts.', acceptance_criteria: [], priority: 'normal', due_date: '2026-11-01', work_status: 'planned', verification_status: 'not_run', dependencies: [], assignee: '', tags: ['csv', 'schema'], estimate: 'S', archived: false, comments: [], attachments: [], revision: 0 }
-  const project = {
-    id: SAMPLE_PROJECT_ID, isPrototype: true, name: 'Pocket Ledger · Sample',
-    client: 'Northstar Studio · Sample', phase: 'Prototype',
-    members: [{ id: 'member-owner', name: 'You (Owner)', role: 'Builder' }],
-    problem: 'Expense entry takes too long when records already exist in CSV files.',
-    target_user: 'A solo freelancer reviewing monthly expenses.',
-    outcome: 'Import a small CSV confidently without retyping or losing invalid rows.',
-    open_questions: ['Which date formats should the first release accept?'],
-    description: 'Help a solo freelancer import expenses without retyping them. Release goal: import a small CSV and explain invalid rows before saving.',
-    inScope: ['CSV preview and validation', 'Explain malformed rows before saving'],
-    outOfScope: ['Bank connections', 'Team accounts'],
-    rules: ['Never silently discard an invalid row.', 'Keep imported expenses private.'],
-    stages: [{ id: 'sample-stage-import', name: 'CSV import', complete: false, milestone: 'Safe import preview', task: task.title,
-      tasks: [task, dependency], milestones: [{ id: 'sample-milestone-preview', name: 'Safe import preview', tasks: [task, dependency] }] }],
-    decisions: [{ id: 'sample-decision-size', title: 'Small imports first', decision: 'Limit the first release to CSV files up to 2 MB.', reasoning: 'Keep preview and error handling understandable before expanding capacity.', status: 'active', date: '2026-10-31' }],
-    blockers: [{ id: 'sample-blocker-rows', description: 'Malformed rows are not explained in the preview.', resolution_needed: 'Show row numbers and errors before accepting the import.', date: '2026-10-31' }],
-    ...createContinuityFixture(),
-    notes: [], actions: [], reminders: [], history: [], chat_messages: [],
-  }
+export function createSampleProject(simId = DEFAULT_SIMULATION_ID) {
+  const project = createSimulationProject(simId)
   project.documents = createDocumentFixture(project)
-  project.document_proposals = []
-  project.update_proposals = []
-  project.integrations = {
-    github: {
-      authorized: true,
-      account: 'demo-builder',
-      repository: 'demo-builder/pocket-ledger',
-      available_repositories: ['demo-builder/pocket-ledger', 'demo-builder/pocket-ledger-docs'],
-      permissions: ['Read repository metadata', 'Read commits & branches', 'Read pull requests & checks'],
-      last_synced: '2026-11-02T09:40:00Z',
-    },
-    codex: {
-      connected: true,
-      pairing_code: 'MYLOG-SAMPLE-4821',
-      paired_checkout: 'pocket-ledger',
-      token_issued: true,
-      last_report_at: '2026-11-02T09:35:00Z',
-    },
-  }
-  project.sharing = { draft: null, publications: [] }
-  Object.assign(project, completionFixture(project))
   return project
 }
 
 export function createSampleWorkspace(initialProject = createSampleProject()) {
-  const baseline = structuredClone(initialProject)
+  const freshBase = SIMULATION_IDS.includes(initialProject?.id) ? createSampleProject(initialProject.id) : initialProject
+  const baseline = structuredClone(freshBase)
   baseline.recovery_checkpoint = false
-  let project = structuredClone(baseline)
+  let project = structuredClone(initialProject)
   let checkpoint = null
   const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
   const missing = () => response({ error: 'Sample item not found.' }, 404)
@@ -119,14 +70,6 @@ export function createSampleWorkspace(initialProject = createSampleProject()) {
         return response({ error: 'Use Reset sample instead of deleting the sample workspace.' }, 409)
       }
       const [collection, id, action] = parts
-      if (collection === 'sandbox' && id === 'create' && method === 'POST') {
-        if (typeof body.name !== 'string' || !body.name.trim()) return response({ error: 'Give the sample project a name.' }, 400)
-        const fresh = createSampleProject()
-        Object.assign(fresh, { name: body.name.trim(), client: typeof body.client === 'string' ? body.client.trim() : '', description: '', problem: '', target_user: '', outcome: '', open_questions: ['What outcome would make this project useful?'], stages: [], decisions: [], blockers: [], notes: [], actions: [], reminders: [], sessions: [], activity: [], inScope: [], outOfScope: [], rules: [], bugs: [], feedback: [], decision_versions: {}, documents: [], document_proposals: [], update_proposals: [], repository: { id: 'sample-repo-empty', name: 'Not connected', branch: '', head: '' }, integrations: { github: { authorized: false, account: 'demo-builder', repository: '', available_repositories: ['demo-builder/pilot-app', 'demo-builder/my-project'], permissions: ['Read repository metadata', 'Read commits & branches', 'Read pull requests & checks'], last_synced: null }, codex: { connected: false, pairing_code: 'MYLOG-PILOT-1042', paired_checkout: '', token_issued: false, last_report_at: null } } })
-        fresh.documents = createDocumentFixture(fresh).filter(document => document.kind === 'brief')
-        fresh.id = project.id
-        project = fresh; checkpoint = null; record('Created a new isolated sample project in the sample slot.'); return response(project)
-      }
       if (collection === 'recovery' && method === 'POST') {
         if (id === 'checkpoint') { project.recovery_checkpoint = true; checkpoint = structuredClone(project); return response(project) }
         if (id === 'restore') {
