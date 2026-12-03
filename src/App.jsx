@@ -836,7 +836,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
           {/* 2. Workspace Main Viewport */}
           <div className="workspace-main-area">
             {isSample && <section className="prototype-banner" aria-label="Prototype sample workspace">
-              <div><strong>SIMULATION MODE · LOCAL BROWSER STORAGE</strong><p>Edits save locally in this browser. AI drafts, repository events, and exports are simulated safely.</p></div>
+              <div><strong>SIMULATION · LOCAL BROWSER STORE</strong><p>Edits save locally in this browser. AI drafts, repository events, and exports are safely simulated.</p></div>
               <div className="prototype-inline-actions">
                 {currentProject?.isPrototype && currentProject?.tour_dismissed && (
                   <button

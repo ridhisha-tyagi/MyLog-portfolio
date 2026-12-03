@@ -301,7 +301,7 @@ export default function DecisionLedgerTab({
                     <div className="adr-section">
                       <span className="adr-section-label">LINKED TASKS &amp; EVIDENCE:</span>
                       {linked.length ? (
-                        <ul className="prototype-work-list" style={{ marginTop: '6px' }}>
+                        <ul className="prototype-work-list prototype-work-list-spaced">
                           {linked.map(task => (
                             <li key={task.id}>
                               {onOpenTask

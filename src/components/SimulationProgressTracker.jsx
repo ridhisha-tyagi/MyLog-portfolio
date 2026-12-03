@@ -136,10 +136,10 @@ export default function SimulationProgressTracker({
     <section className="simulation-guide-bar" aria-label="Simulation Progress Tracker">
       <div className="simulation-guide-head">
         <div className="simulation-guide-title">
-          <span className="spec-tag">SIMULATION PROGRESS TRACKER</span>
+          <span className="spec-tag">Simulation progress</span>
           <strong>{project.name}</strong>
           <span className="prototype-clock">
-            {completedCount} of {steps.length} steps completed ({progressPercent}%)
+            {completedCount}/{steps.length} completed · {progressPercent}%
           </span>
         </div>
         <div className="prototype-inline-actions">

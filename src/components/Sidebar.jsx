@@ -132,6 +132,7 @@ export default function Sidebar({
             }}
             title="Switch color theme"
           >
+            <span className="sidebar-theme-swatch" aria-hidden="true" />
             <span>Theme: {THEME_LABELS[theme] || 'Light'}</span>
           </button>
         ) : (

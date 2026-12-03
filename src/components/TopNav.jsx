@@ -53,6 +53,7 @@ export default function TopNav({
                 <path d="m21 21-4.3-4.3" />
               </svg>
               <span>Search</span>
+              <kbd className="btn-kbd-hint" aria-hidden="true">⌘K</kbd>
             </button>
           )}
 
@@ -95,20 +96,21 @@ export default function TopNav({
           </button>
         </div>
 
-        <button
-          type="button"
-          className="btn-quick-icon delete-btn"
-          disabled={currentProject?.isPrototype}
-          onClick={onOpenDeleteModal}
-          title={currentProject?.isPrototype ? 'Use Reset session edits to restore this workspace' : 'Delete this workspace'}
-          aria-label="Delete workspace"
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3 6h18" />
-            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-          </svg>
-        </button>
+        {!currentProject?.isPrototype && (
+          <button
+            type="button"
+            className="btn-quick-icon delete-btn"
+            onClick={onOpenDeleteModal}
+            title="Delete this workspace"
+            aria-label="Delete workspace"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 6h18" />
+              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+            </svg>
+          </button>
+        )}
       </div>
     </header>
   )

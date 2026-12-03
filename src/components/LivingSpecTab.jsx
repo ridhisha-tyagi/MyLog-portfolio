@@ -123,7 +123,7 @@ ${techRules.map((r, i) => `${i + 1}. ${r}`).join('\n') || '1. None recorded yet'
           onBlur={() => handleCommitProjectDescription(projectDescInput)}
           placeholder="Describe the product definition, target user problem, and core value proposition…"
         />
-        <dl className="prototype-definition" style={{ marginTop: '12px' }}>
+        <dl className="prototype-definition prototype-definition-spaced">
           <dt>Problem</dt>
           <dd>{currentProject.problem || 'Not defined yet — edit the brief in Overview.'}</dd>
           <dt>Intended user</dt>

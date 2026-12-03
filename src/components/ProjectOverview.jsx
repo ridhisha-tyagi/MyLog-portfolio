@@ -95,7 +95,7 @@ export default function ProjectOverview({ project, onSave, onOpenTask, onNavigat
       <article className="prototype-panel">
         <div className="prototype-card-heading"><span className="spec-tag">QUESTIONS &amp; GUARDRAILS</span><h3>Keep uncertainty explicit</h3></div>
         <div className="prototype-card-body">{project.open_questions.length ? <ul>{project.open_questions.map((q,i) => <li key={i}>{q}</li>)}</ul> : <p>No open questions recorded. This is not proof that every requirement is settled.</p>}<p>Capture an answer when you decide it. MyLog will not invent one.</p></div>
-        <div className="prototype-actions"><button className="btn btn-secondary" onClick={() => onNavigate('decisions')}>View decisions</button><button className="btn btn-secondary" onClick={() => onNavigate('monitor')}>Inspect blockers</button></div>
+        <div className="prototype-actions"><button className="btn btn-secondary" onClick={() => onNavigate('decisions')}>View decisions</button><button className="btn btn-secondary" onClick={() => onNavigate('activity', project.isPrototype ? 'sample-evidence-blockers' : undefined)}>Inspect blockers</button></div>
       </article>
     </div>
     <div className="prototype-panel prototype-note">

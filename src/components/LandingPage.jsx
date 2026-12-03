@@ -191,7 +191,7 @@ export default function LandingPage({
               {!projectsLoading && !projectsError && <span className="section-badge">{filteredProjects.length} Total</span>}
             </div>
             {projects.length > 0 && <div className="toolbar-right">
-              {clients.length > 0 && <label>Client or group
+              {clients.length > 0 && <label className="toolbar-filter-field"><span>Client or group</span>
                 <select className="record-input" value={activeFilter} onChange={event => setClientFilter(event.target.value)}>
                   <option value="">All workspaces</option>
                   <option value="personal">Personal workspaces</option>
@@ -247,7 +247,11 @@ export default function LandingPage({
             <div className="workspace-load-feedback"><p role="alert">{projectsError}</p><button className="btn btn-secondary" onClick={onRetryProjects}>Retry projects</button></div>
           ) : projects.length === 0 ? (
             <div className="empty-workspaces-card">
-              <div className="empty-icon">📂</div>
+              <div className="empty-icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+                </svg>
+              </div>
               <h4>Create your first project</h4>
               <p>Give your project a name and an optional summary to get started.</p>
               <button
@@ -584,7 +588,7 @@ export default function LandingPage({
                 }}>Check workspace list</button>
               </div>}
               {creatingProject && <p role="status">Saving your project…</p>}
-              <div className="modal-actions-row" style={{ marginTop: '0.75rem', justifyContent: 'flex-end' }}>
+              <div className="modal-actions-row">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -610,7 +614,12 @@ export default function LandingPage({
         <div className="modal-backdrop" onClick={() => setShowSettingsModal(false)} role="dialog" aria-modal="true">
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <span className="app-icon" aria-hidden="true">⚙️</span>
+              <span className="app-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
+              </span>
               <div>
                 <h3>MyLog Cockpit Settings</h3>
                 <p className="modal-subtitle">Configure environment, AI integrations, and developer preferences</p>
@@ -632,7 +641,7 @@ export default function LandingPage({
               <div className="settings-item">
                 <div className="settings-item-header">
                   <span className="settings-item-title">AI &amp; Proposal Engine</span>
-                  <span className="settings-item-badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#059669' }}>
+                  <span className="settings-item-badge is-active">
                     Active
                   </span>
                 </div>
@@ -659,7 +668,7 @@ export default function LandingPage({
 
             </div>
 
-            <div className="modal-actions-row" style={{ marginTop: '0.75rem', justifyContent: 'flex-end' }}>
+            <div className="modal-actions-row">
               <button
                 type="button"
                 className="btn btn-secondary"

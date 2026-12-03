@@ -29,6 +29,7 @@ export default function ProjectHealth({ currentProject, activeTab, onNavigate })
   return (
     <section className={`project-health-bar is-${health.level}`} aria-label="Project Health">
       <div className="project-health-status" title={`Project Health: ${health.statusLabel}`}>
+        <span className={`project-health-dot is-${health.level}`} aria-hidden="true" />
         <span className="project-health-label">Project Health</span>
         <span className="project-health-sep" aria-hidden="true">·</span>
         <span className={`project-health-state is-${health.level}`}>{health.statusLabel}</span>
@@ -54,7 +55,7 @@ export default function ProjectHealth({ currentProject, activeTab, onNavigate })
       <button
         type="button"
         className={`project-health-metric ${health.openBlockers > 0 ? 'has-blockers' : 'all-clear'} ${activeTab === 'activity' ? 'active' : ''}`}
-        onClick={() => onNavigate?.(isSample ? 'activity' : 'monitor', isSample ? 'sample-evidence-blockers' : undefined)}
+        onClick={() => onNavigate?.('activity', isSample ? 'sample-evidence-blockers' : undefined)}
         title={health.openBlockers > 0 ? `${health.openBlockers} open technical blocker(s)` : 'Zero open blockers'}
       >
         <span className="project-health-metric-name">Blockers</span>

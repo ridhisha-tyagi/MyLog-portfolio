@@ -234,7 +234,7 @@ export default function RoadmapTab({
       {sampleProject && (
         <>
           <div className="plan-view-toolbar">
-            <nav className="workspace-subtabs" aria-label="Plan views" style={{ marginBottom: 0 }}>
+            <nav className="workspace-subtabs no-bottom-margin" aria-label="Plan views">
               {[
                 ['roadmap', `Roadmap (${plan.length})`],
                 ['board', `Board (${visibleTasks.length})`],

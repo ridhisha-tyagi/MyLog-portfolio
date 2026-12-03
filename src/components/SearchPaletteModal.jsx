@@ -158,6 +158,10 @@ export default function SearchPaletteModal({ project, open, onClose, onSelectTas
             ))
           )}
         </div>
+        <div className="search-palette-hint">
+          <span>Enter opens top match · Esc closes</span>
+          <span>{matches.length} match{matches.length === 1 ? '' : 'es'}</span>
+        </div>
       </div>
     </div>
   )

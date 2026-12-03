@@ -88,28 +88,47 @@ export default function QuickLogModal({
               className={`quick-tab-btn ${activeTab === 'ai' ? 'active' : ''}`}
               onClick={() => setActiveTab('ai')}
             >
-              ⚡ AI Update
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
+              <span>AI Update</span>
             </button>
             <button
               type="button"
               className={`quick-tab-btn ${activeTab === 'decision' ? 'active' : ''}`}
               onClick={() => setActiveTab('decision')}
             >
-              ⚖️ Decision
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
+                <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
+                <path d="M7 21h10" />
+                <path d="M12 3v18" />
+                <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />
+              </svg>
+              <span>Decision</span>
             </button>
             <button
               type="button"
               className={`quick-tab-btn ${activeTab === 'blocker' ? 'active' : ''}`}
               onClick={() => setActiveTab('blocker')}
             >
-              ⚠️ Blocker
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                <path d="M12 9v4" />
+                <path d="M12 17h.01" />
+              </svg>
+              <span>Blocker</span>
             </button>
             <button
               type="button"
               className={`quick-tab-btn ${activeTab === 'task' ? 'active' : ''}`}
               onClick={() => setActiveTab('task')}
             >
-              📌 Task
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 11l3 3L22 4" />
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+              </svg>
+              <span>Task</span>
             </button>
             {currentProject?.isPrototype && (
               <button
@@ -117,7 +136,11 @@ export default function QuickLogModal({
                 className={`quick-tab-btn ${activeTab === 'reminder' ? 'active' : ''}`}
                 onClick={() => setActiveTab('reminder')}
               >
-                🔔 Reminder
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                </svg>
+                <span>Reminder</span>
               </button>
             )}
           </div>

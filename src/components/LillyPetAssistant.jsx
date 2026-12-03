@@ -128,7 +128,6 @@ export default function LillyPetAssistant({
               title="Click to open Lilly Assistant"
             >
               <div className="bubble-content">
-                <span className="bubble-sparkle" aria-hidden="true">✨</span>
                 <span className="bubble-text">{bubbleText}</span>
               </div>
               <button
@@ -268,8 +267,12 @@ export default function LillyPetAssistant({
         <div className="lilly-chatbox-card" role="dialog" aria-modal="true" aria-label="Lilly Assistant Chatbox">
           <div className="chatbox-header">
             <div className="chatbox-header-title">
-              <div className="mini-pet-icon">
-                <span className="mini-pet-emoji">🐱</span>
+              <div className="mini-pet-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 10V5l4 3h6l4-3v5a7 7 0 0 1-14 0Z" />
+                  <circle cx="9.5" cy="12" r="0.8" fill="var(--gold)" />
+                  <circle cx="14.5" cy="12" r="0.8" fill="var(--gold)" />
+                </svg>
                 <span className="mini-pet-online-dot"></span>
               </div>
               <div className="chatbox-header-text">
@@ -307,7 +310,6 @@ export default function LillyPetAssistant({
 
           <div className="chatbox-body" ref={chatScrollRef}>
             <div className="chatbox-welcome-card">
-              <div className="welcome-avatar">🐱</div>
               <div className="welcome-text">
                 <p className="welcome-title">Hi! I&apos;m Lilly, your project assistant.</p>
                 <p className="welcome-sub">
@@ -364,7 +366,9 @@ export default function LillyPetAssistant({
                 >
                   {msg.role !== 'user' && (
                     <div className="lilly-msg-avatar" aria-hidden="true">
-                      🐱
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5 10V5l4 3h6l4-3v5a7 7 0 0 1-14 0Z" />
+                      </svg>
                     </div>
                   )}
                   <div className="chat-message-bubble">
@@ -395,7 +399,9 @@ export default function LillyPetAssistant({
             {busy && (
               <div className="chat-message-row is-lilly">
                 <div className="lilly-msg-avatar" aria-hidden="true">
-                  🐱
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 10V5l4 3h6l4-3v5a7 7 0 0 1-14 0Z" />
+                  </svg>
                 </div>
                 <div className="chat-message-bubble is-thinking">
                   <span className="thinking-dot"></span>

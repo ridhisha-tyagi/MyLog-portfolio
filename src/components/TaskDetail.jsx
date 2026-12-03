@@ -297,7 +297,7 @@ export default function TaskDetail({ task, tasks, project, onSave, onClose, onNa
           {QUICK_TAGS.map(tag => (
             <button key={tag} type="button" className="btn btn-secondary btn-sm" onClick={() => addQuickTag(tag)}>+{tag}</button>
           ))}
-          <label className="prototype-checkbox-label" style={{ margin: 0, marginLeft: 'auto' }}>
+          <label className="prototype-checkbox-label is-aligned-end">
             <input type="checkbox" checked={draft.archived} onChange={e => setDraft({ ...draft, archived: e.target.checked })} />
             Archive from active views
           </label>
