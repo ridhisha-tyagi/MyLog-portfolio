@@ -212,7 +212,7 @@ export default function LandingPage({
           <div className="hero-welcome">
             <p className="hero-kicker">
               {serverHealth.ready
-                ? (serverHealth.model === 'Portfolio simulation'
+                ? (serverHealth.model === 'Frontend demo simulation' || serverHealth.model === 'Portfolio simulation'
                     ? 'Development memory cockpit · Local browser persistence'
                     : serverHealth.connected
                       ? (serverHealth.hasApiKey ? 'Connected workspace · AI enabled' : 'Connected workspace · Simulated AI')
@@ -694,7 +694,7 @@ export default function LandingPage({
                   </span>
                 </div>
                 <div className="settings-item-content">
-                  <p className="settings-val-strong">{serverHealth?.model || 'Portfolio simulation'}</p>
+                  <p className="settings-val-strong">{serverHealth?.model || 'Frontend demo simulation'}</p>
                   <p className="settings-item-sub">
                     {serverHealth?.hasApiKey
                       ? 'AI key connected. Ready for daily updates and proposal analysis.'
@@ -709,7 +709,7 @@ export default function LandingPage({
                   <span className="settings-item-badge">Browser LocalStorage</span>
                 </div>
                 <div className="settings-item-content">
-                  <p className="settings-val-strong">Local Portfolio Store</p>
+                  <p className="settings-val-strong">Local Browser Store</p>
                   <p className="settings-item-sub">Milestones, tasks, decisions, simulated source events, and briefs persist in your browser across reloads.</p>
                 </div>
               </div>

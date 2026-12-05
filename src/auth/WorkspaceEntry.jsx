@@ -10,7 +10,7 @@ export default function WorkspaceEntry() {
       <main className="email-access">
         <section className="prototype-panel email-access-card">
           <h1>Status unavailable</h1>
-          <p>Published status links are unavailable in this local portfolio preview.</p>
+          <p>Published status links are unavailable in this local frontend demo.</p>
           <a href="/?view=workspaces">Return to workspaces</a>
         </section>
       </main>

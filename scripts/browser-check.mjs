@@ -46,7 +46,7 @@ try {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('heading', { name: 'Portfolio browser check', exact: true }).waitFor()
   await page.getByRole('button', { name: 'Reset experience', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Reset this portfolio experience?' }).waitFor()
+  await page.getByRole('dialog', { name: 'Reset this interactive frontend demo?' }).waitFor()
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   assert.deepEqual(errors, [])

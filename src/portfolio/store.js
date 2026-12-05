@@ -168,7 +168,7 @@ export function createPortfolioStore(storage) {
       const method = (options.method || 'GET').toUpperCase()
       let body
       try { body = JSON.parse(options.body || '{}') } catch { return response({ error: 'Invalid form data.' }, 400) }
-      if (path === '/api/health') return response({ hasApiKey: false, model: 'Portfolio simulation', ready: true })
+      if (path === '/api/health') return response({ hasApiKey: false, model: 'Frontend demo simulation', ready: true })
       if (path === '/api/assistant/ask' && method === 'POST') {
         const snapshots = [...workspaces.values()].map(w => w.snapshot())
         const active = body.projectId ? snapshots.find(p => p.id === body.projectId) : null
@@ -362,7 +362,7 @@ export function createPortfolioStore(storage) {
         }
         return wrap(workspace).request(path, options)
       }
-      return response({ error: 'This integration is simulated in the portfolio. No external request was sent.' }, 409)
+      return response({ error: 'This integration is simulated in the frontend demo. No external request was sent.' }, 409)
     },
   }
 }

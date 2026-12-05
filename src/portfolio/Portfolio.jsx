@@ -11,7 +11,7 @@ function ResetDialog({ onClose }) {
     dialog.showModal()
     return () => { dialog.close(); previous?.focus() }
   }, [])
-  return <dialog ref={ref} className="portfolio-reset" aria-labelledby="portfolio-reset-title" onCancel={onClose}><section className="prototype-panel"><h2 id="portfolio-reset-title">Reset this portfolio experience?</h2><p>This clears the workspaces and edits saved by this prototype in this browser.</p><div className="prototype-inline-actions"><button autoFocus className="btn btn-secondary" onClick={onClose}>Keep exploring</button><button className="btn btn-primary" onClick={() => { portfolioStore.reset(); window.location.assign('/') }}>Reset experience</button></div></section></dialog>
+  return <dialog ref={ref} className="portfolio-reset" aria-labelledby="portfolio-reset-title" onCancel={onClose}><section className="prototype-panel"><h2 id="portfolio-reset-title">Reset this interactive frontend demo?</h2><p>This clears the workspaces and edits saved by this demo in this browser.</p><div className="prototype-inline-actions"><button autoFocus className="btn btn-secondary" onClick={onClose}>Keep exploring</button><button className="btn btn-primary" onClick={() => { portfolioStore.reset(); window.location.assign('/') }}>Reset experience</button></div></section></dialog>
 }
 
 const VALID_THEMES = ['sakura-light', 'sakura-dark', 'sapphire', 'crimson']
@@ -76,9 +76,9 @@ export default function Portfolio() {
   const isWorkspacesActive = route.pathname === '/' && !route.project && route.view === 'workspaces'
 
   return <>
-    <aside className="portfolio-bar" aria-label="Portfolio prototype controls">
-      <div><strong>MyLog · Interactive portfolio</strong><span>Explore the workspace, edit a plan and review decisions. Integrations and AI are simulated.</span></div>
-      <nav aria-label="Portfolio actions">
+    <aside className="portfolio-bar" aria-label="Interactive frontend demo controls">
+      <div><strong>MyLog · Interactive frontend demo</strong><span>Explore the workspace, edit a plan and review decisions. Integrations and AI are simulated.</span></div>
+      <nav aria-label="Frontend demo actions">
         <a
           href="/"
           className={isWelcomeActive ? 'is-active' : undefined}
