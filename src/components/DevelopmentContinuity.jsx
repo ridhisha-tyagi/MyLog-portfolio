@@ -234,26 +234,76 @@ export function SimulateActivityPanel({ project, onChange, onNavigate, taskId })
   )
 }
 
-export function TaskEvidence({ project, taskId }) {
+export function TaskEvidence({ project, taskId, onChange, onOpenTask }) {
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
   const evidence = taskEvidence(project, taskId)
+  const task = projectTasks(project).find(item => item.id === taskId)
+  const latestClaim = evidence.claims.at(-1)
+  const latestFail = evidence.events.filter(e => e.kind === 'test_result' && e.result === 'failed').at(-1)
+  const hasCurrentFail = evidence.current.some(e => e.result === 'failed')
+
+  async function loadFix() {
+    if (!onChange || busy) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      await onChange('/story/fix', 'POST', {})
+      setNotice('Fix commit and passing check added. Prior failure stays preserved as stale history; owner acceptance remains separate.')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return <section className="prototype-panel prototype-followup" aria-label="Task evidence">
-    <div><span className="spec-tag">SIMULATED EVIDENCE · REVIEW REQUIRED</span><h3>{evidence.label}</h3></div>
-    <h4>{projectTasks(project).find(task => task.id === taskId)?.title || 'Task removed'}</h4>
-    <p>Current sample commit: <code>{project.repository?.head || 'none'}</code>. A completion report is a claim, a commit shows code changed, and a test verifies only what it covers.</p>
+    <div className="prototype-section-head">
+      <div><span className="spec-tag">EVIDENCE &amp; CHECKS</span><h3>{evidence.label}</h3></div>
+      {onOpenTask && task && (
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenTask(task.id)}>
+          Inspect task →
+        </button>
+      )}
+    </div>
+    <h4>{task?.title || 'Task removed'}</h4>
+    <p>Current commit: <code>{project.repository?.head || 'none'}</code> · Work status: <strong>{task?.work_status === 'accepted_done' ? 'Accepted complete' : task?.work_status === 'reported_done' ? 'Reported complete (unaccepted)' : task?.work_status === 'blocked' ? 'Blocked' : 'In progress'}</strong>. A completion report is a claim; a passing check never auto-accepts a task.</p>
+    {latestClaim && latestFail && (
+      <div className="prototype-overview-grid" aria-label="Codex claim compared with test check">
+        <article className="prototype-record">
+          <strong>Codex claim ({latestClaim.commit})</strong>
+          <p>{latestClaim.summary}</p>
+        </article>
+        <article className="prototype-record">
+          <strong>Test check ({latestFail.commit}{latestFail.commit !== project.repository?.head ? ' · stale' : ' · failed'})</strong>
+          <p>{latestFail.summary}</p>
+        </article>
+      </div>
+    )}
     {evidence.conflicts.map(conflict => <p className="prototype-readiness" key={conflict}><strong>Conflict for developer review</strong>{conflict}</p>)}
-    {!!evidence.stale.length && <p><strong>Stale evidence:</strong> {evidence.stale.length} result(s) refer to another commit and cannot verify the current sample commit.</p>}
-    {evidence.events.filter(event => ['test_result', 'completion_claim', 'commit'].includes(event.kind)).map(event => <article className="prototype-record" key={event.id}><p><strong>{SOURCE_LABELS[event.source]} · simulated</strong> · {event.result || event.kind.replaceAll('_', ' ')}</p><p>{event.summary}</p><p>Commit: <code>{event.commit}</code>{event.kind === 'test_result' && event.commit !== project.repository?.head ? ' · Stale: different commit' : ''}</p><p>Record: {event.id} · Session: {event.session_id || 'None'}</p>{event.files?.length > 0 && <p>Sample files: {event.files.join(', ')}</p>}</article>)}
+    {!!evidence.stale.length && <p><strong>Stale evidence preserved:</strong> {evidence.stale.length} earlier check(s) came from a previous commit and stay visible for auditability.</p>}
+    {onChange && hasCurrentFail && !project.story_fixed && (
+      <div className="prototype-inline-actions">
+        <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={loadFix}>
+          {busy ? 'Recording fix…' : 'Load simulated fix & passing evidence'}
+        </button>
+      </div>
+    )}
+    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert">{error}</p>}
+    {evidence.events.filter(event => ['test_result', 'completion_claim', 'commit'].includes(event.kind)).map(event => <article className="prototype-record" key={event.id}><p><strong>{SOURCE_LABELS[event.source]}</strong> · {event.result || event.kind.replaceAll('_', ' ')}</p><p>{event.summary}</p><p>Commit: <code>{event.commit}</code>{event.kind === 'test_result' && event.commit !== project.repository?.head ? ' · Stale (prior commit)' : ''}</p><p>Record: {event.id} · Session: {event.session_id || 'None'}</p>{event.files?.length > 0 && <p>Files: {event.files.join(', ')}</p>}</article>)}
     {!evidence.events.some(event => event.kind === 'test_result') && <p>No test results recorded for this task. A work-status change cannot create evidence.</p>}
   </section>
 }
 
-export default function DevelopmentContinuity({ project, onChange, onOpenTask, onNavigate, taskId }) {
+export default function DevelopmentContinuity({ project, onChange, onOpenTask, onNavigate, onExportUsed, taskId }) {
   const [editing, setEditing] = useState(null)
   const [dirty, setDirty] = useState(false)
   const [version, setVersion] = useState(0)
   useDraftGuard(dirty, () => { setDirty(false); setEditing(null); setVersion(value => value + 1) })
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [sessionBusyId, setSessionBusyId] = useState('')
   const [sourceFilter, setSourceFilter] = useState('all')
   const tasks = projectTasks(project)
   const sessions = project.sessions.filter(session => !taskId || session.task_id === taskId)
@@ -266,10 +316,25 @@ export default function DevelopmentContinuity({ project, onChange, onOpenTask, o
       setEditing(null); setDirty(false); form.reset(); setNotice('Session saved as a developer record. Task status and evidence are unchanged.')
     } catch (error) { setError(error.message) }
   }
+  async function toggleSessionStatus(session) {
+    if (!onChange || sessionBusyId) return
+    setSessionBusyId(session.id); setError(''); setNotice('')
+    const isInterrupted = session.status === 'interrupted'
+    try {
+      await onChange(`/capture/${isInterrupted ? 'resume' : 'interrupt'}`, 'POST', { session_id: session.id })
+      setNotice(isInterrupted
+        ? `Resumed "${session.objective}" with saved discoveries and blockers.`
+        : `Paused "${session.objective}" — saved context remains attached for resumption.`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSessionBusyId('')
+    }
+  }
   return <div className="prototype-followup">
     <section className="prototype-panel" aria-label="Development sessions">
-      <div><span className="spec-tag">CONTINUITY · SAMPLE WORKSPACE</span><h3>Development sessions</h3></div>
-      <p>Record what happened and what remains. Coding-agent sessions and developer records stay source-labelled.</p>
+      <div><span className="spec-tag">CONTINUITY</span><h3>Development sessions</h3></div>
+      <p>Record what happened, what failed, and what the next coding session needs. Agent reports and developer records stay source-labelled.</p>
       {!!tasks.length && <details open={Boolean(editing)}><summary>{editing ? 'Edit session record' : 'Record a development session'}</summary><form className="prototype-form" key={`${editing?.id || 'new-session'}-${version}`} onChange={() => setDirty(true)} onSubmit={save}>
         <label>Task<select name="task_id" defaultValue={editing?.task_id || taskId || tasks[0]?.id}>{tasks.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
         {[['objective', 'Session objective'], ['reported_work', 'Work reported'], ['discoveries', 'Discoveries'], ['blockers', 'Session blockers'], ['remaining_work', 'Remaining work / next step']].map(([key, label]) => <label key={key}>{label}<textarea name={key} rows={2} required={key === 'objective'} defaultValue={editing?.[key] || ''}/></label>)}
@@ -278,17 +343,18 @@ export default function DevelopmentContinuity({ project, onChange, onOpenTask, o
       <SimulateActivityPanel project={project} onChange={onChange} onNavigate={onNavigate} taskId={taskId}/>
       {sessions.map(session => {
         const task = tasks.find(task => task.id === session.task_id)
-        return <article className="prototype-record" key={session.id} id={`session-${session.id}`}><h4>{session.objective}</h4><p>{session.date} · {SOURCE_LABELS[session.source]} · sample{session.edited_by ? ' · edited by developer' : ''}</p><p>Session: {session.id}</p><pre className="prototype-context-preview">{sessionSummary(session, project)}</pre><div className="prototype-inline-actions">{task ? <button className="btn btn-secondary" onClick={() => onOpenTask(task.id)}>Open task: {task.title}</button> : <span>Linked task removed; session retained.</span>}<button className="btn btn-secondary" onClick={() => setEditing(session)}>Edit session</button></div><p>Relevant decisions: {task?.decision_ids?.map(id => project.decisions.find(decision => decision.id === id)?.title || 'Removed decision').join(', ') || 'None linked'}. Project-wide blockers are listed in the monitor.</p>{onNavigate && <div className="prototype-inline-actions">{task?.decision_ids?.some(id => project.decisions.some(decision => decision.id === id)) && <button className="btn btn-secondary" onClick={() => onNavigate('decisions')}>Review linked decisions →</button>}<button className="btn btn-secondary" onClick={() => onNavigate('monitor')}>Project blockers &amp; activity →</button></div>}</article>
+        const isInterrupted = session.status === 'interrupted'
+        return <article className="prototype-record" key={session.id} id={`session-${session.id}`}><h4>{session.objective}</h4><p>{session.date} · {SOURCE_LABELS[session.source]} · <strong>{isInterrupted ? 'Interrupted' : 'Active'}</strong>{session.edited_by ? ' · edited by developer' : ''}</p><p>Session: {session.id}</p><pre className="prototype-context-preview">{sessionSummary(session, project)}</pre><div className="prototype-inline-actions"><button type="button" className={`btn ${isInterrupted ? 'btn-primary' : 'btn-secondary'}`} disabled={sessionBusyId === session.id} onClick={() => toggleSessionStatus(session)}>{isInterrupted ? 'Resume session →' : 'Pause session'}</button>{task ? <button type="button" className="btn btn-secondary" onClick={() => onOpenTask(task.id)}>Open task: {task.title}</button> : <span>Linked task removed; session retained.</span>}<button type="button" className="btn btn-secondary" onClick={() => setEditing(session)}>Edit session</button></div><p>Relevant decisions: {task?.decision_ids?.map(id => project.decisions.find(decision => decision.id === id)?.title || 'Removed decision').join(', ') || 'None linked'}.</p>{onNavigate && <div className="prototype-inline-actions">{task?.decision_ids?.some(id => project.decisions.some(decision => decision.id === id)) && <button type="button" className="btn btn-secondary" onClick={() => onNavigate('decisions')}>Review linked decisions →</button>}<button type="button" className="btn btn-secondary" onClick={() => onNavigate('activity', 'sample-evidence-blockers')}>Evidence &amp; blockers →</button></div>}</article>
       })}
       {!sessions.length && <p>No sessions recorded for {taskId ? 'this task' : 'this project'} yet.</p>}
       {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     </section>
-    {taskId && <TaskEvidence project={project} taskId={taskId}/>}
-    <section className="prototype-panel" aria-label="Development activity timeline"><div><span className="spec-tag">SOURCE-LABELLED ACTIVITY</span><h3>Development timeline</h3></div><p>Sample timestamps use the fixed walkthrough clock, shown in UTC. Git/test entries are simulated external evidence; developer edits and agent explanations remain separate sources.</p>
+    {taskId && <TaskEvidence project={project} taskId={taskId} onChange={onChange} onOpenTask={onOpenTask}/>}
+    <section className="prototype-panel" aria-label="Development activity timeline"><div><span className="spec-tag">SOURCE-LABELLED ACTIVITY</span><h3>Development timeline</h3></div><p>Git commits, agent reports, test results, and developer updates remain separated by source.</p>
       <label className="prototype-form">Filter by source<select value={sourceFilter} onChange={event => setSourceFilter(event.target.value)}><option value="all">All sources</option>{Object.entries(SOURCE_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      {activity.map(event => <article className="prototype-record" key={event.id} id={`event-${event.id}`}><p><strong>{SOURCE_LABELS[event.source]} · sample</strong> · {event.date}</p><h4>{event.summary}</h4>{event.commit && <p>Commit: {event.commit}</p>}<p>Record: {event.id}{event.session_id ? ` · Session: ${event.session_id}` : ''}</p>{event.task_id && (tasks.some(task => task.id === event.task_id) ? <button className="btn btn-secondary" onClick={() => onOpenTask(event.task_id)}>Open linked task →</button> : <p>Linked task removed; activity retained.</p>)}</article>)}
+      {activity.map(event => <article className="prototype-record" key={event.id} id={`event-${event.id}`}><p><strong>{SOURCE_LABELS[event.source]}</strong> · {event.date}</p><h4>{event.summary}</h4>{event.commit && <p>Commit: {event.commit}</p>}<p>Record: {event.id}{event.session_id ? ` · Session: ${event.session_id}` : ''}</p>{event.task_id && (tasks.some(task => task.id === event.task_id) ? <button className="btn btn-secondary" onClick={() => onOpenTask(event.task_id)}>Open linked task →</button> : <p>Linked task removed; activity retained.</p>)}</article>)}
       {!activity.length && <p>No recorded activity matches this view.</p>}
     </section>
-    <TaskContext currentProject={project} taskId={taskId}/>
+    <TaskContext currentProject={project} taskId={taskId} onExportUsed={onExportUsed}/>
   </div>
 }

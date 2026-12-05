@@ -6,11 +6,11 @@ Repository: [ridhisha-tyagi/MyLog-portfolio](https://github.com/ridhisha-tyagi/M
 
 ## Run
 
-Use Node 22.12+ or Node 24. Run `npm install`, then `npm run dev` and open `http://127.0.0.1:3100`. Run `npm run build` to generate `dist/`, or `npm run preview` to inspect that build. `npm test` checks browser storage, project isolation and the local request boundary.
+Use Node 22.12+ or Node 24. Run `npm install`, then `npm run dev` and open `http://127.0.0.1:3000`. Run `npm run build` to generate `dist/`, or `npm run preview` to inspect that build. `npm test` checks browser storage, project isolation, search indexing, walkthrough progress states, all three sample journeys, and the local request boundary.
 
 ## Explore
 
-Open Pocket Ledger from the workspace list. Edit its brief, scope and tasks; inspect a reported completion that conflicts with test evidence; record decisions and meeting notes; review documentation changes; schedule in-app reminders; export a handoff; and try the local sharing, recovery and capture scenarios in Utilities. You can create additional workspaces, rename or delete them, and reset the experience from the portfolio bar.
+Start with **Northstar Launch · Marketing Website** (marked **Start here**) or explore **Patchwork CLI · Local Repo Audit Tool** and **RelayDesk · Team Support Inbox**. Each workspace ships mid-project with a 5-step guided journey and visible session outcome: inspect blockers or ADRs, compare agent completion claims against test results, resume interrupted sessions or promote bugs into tasks, review pending proposals before they alter your plan, and prepare next-session handoff exports. You can also ask Lilly questions about MyLog, what you are currently viewing, or draft reviewable updates; create additional workspaces from starter templates; import/export JSON; and reset the experience anytime.
 
 Use “Explore sign-in” to inspect the existing email access screens. Any fictional email and password can illustrate sign-in. Signup and password recovery provide an example link in the simulated inbox bar. There is no real account or email delivery. Passwords are never stored or transmitted. Do not enter personal information.
 
@@ -22,7 +22,7 @@ The frontend request adapter has no network fallback. GitHub, Codex, AI, email d
 
 ## Verification
 
-Production build and three automated storage/isolation tests passed. A screenshot-free Edge walkthrough passed all six workspace sections at 1366 and 390 pixels, project creation and reload persistence, simulated sign-in, and keyboard dismissal of the reset dialog. It observed no JavaScript errors or API network requests. Live backend and provider behavior are outside this portfolio's scope. Browser QA can be repeated with `scripts/browser-check.mjs` using a locally available Playwright Core module and browser executable through `PLAYWRIGHT_MODULE_PATH` and `BROWSER_PATH`.
+Production build and automated tests (`npm test`) verify local storage persistence, workspace isolation, session `reported_work` search, honest completed-vs-skipped walkthrough tracking, all three sample journeys (preserving earlier failing evidence and keeping owner acceptance separate), and keyboard/dialog contracts. Live backend and provider behavior are outside this portfolio's scope. Browser QA can be repeated with `scripts/browser-check.mjs` using a locally available Playwright Core module and browser executable through `PLAYWRIGHT_MODULE_PATH` and `BROWSER_PATH`.
 
 ## Hosting
 

@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPortfolioStore, STORAGE_KEY } from '../src/portfolio/store.js'
+import { buildSearchIndex } from '../src/prototype/search.js'
+import { getStepProgress, buildOutcomeSummary } from '../src/prototype/walkthrough.js'
+import { taskEvidence } from '../src/prototype/continuity.js'
+import { projectTasks } from '../src/prototype/workspace.js'
 
 const memory = () => {
   const data = new Map()
@@ -112,6 +116,125 @@ test('three active simulations, tour controls, and Lilly Q&A vs edits work clean
   assert.equal(exportsView.mode, 'answer')
   assert.match(exportsView.reply, /\.cursorrules/i)
 })
+
+test('session search indexes reported_work across samples', () => {
+  const store = createPortfolioStore(memory())
+  const toolProj = store.workspace('sim-tool').snapshot()
+  const idx = buildSearchIndex(toolProj)
+  const hit = idx.find(entry => entry.kind === 'Coding Session' && entry.searchText.includes('secret matcher'))
+  assert.ok(hit, 'buildSearchIndex must match session reported_work')
+})
+
+test('skipped walkthrough steps are labelled Skipped rather than Completed and reset cleanly', async () => {
+  const store = createPortfolioStore(memory())
+  const ws = store.workspace('sim-website')
+  await ws.request('/api/projects/sim-website/tour', post({ skip_step: 'fix' }))
+  let snap = ws.snapshot()
+  const fixStep = snap.tour_steps.find(s => s.id === 'fix')
+  const progress = getStepProgress(snap, fixStep)
+  assert.equal(progress.completed, false)
+  assert.equal(progress.skipped, true)
+  assert.equal(progress.done, false)
+
+  await ws.request('/api/projects/sim-website/tour', post({ reset: true }))
+  snap = ws.snapshot()
+  assert.deepEqual(snap.tour_skipped, [])
+  assert.deepEqual(snap.tour_signals, [])
+})
+
+test('marketing website journey preserves failing evidence as stale and keeps owner acceptance separate', async () => {
+  const store = createPortfolioStore(memory())
+  const ws = store.workspace('sim-website')
+  const req = (path, body = {}) => ws.request(`/api/projects/sim-website${path}`, post(body))
+
+  await req('/tour', { complete_signal: 'inspected_blocker' })
+  await req('/tour', { complete_signal: 'compared_claim' })
+  await req('/story/fix', {})
+
+  let snap = ws.snapshot()
+  const ev = taskEvidence(snap, 'web-task-waitlist')
+  assert.equal(ev.stale.some(e => e.result === 'failed'), true, 'prior failing check preserved as stale')
+  assert.equal(ev.current.some(e => e.result === 'passed'), true, 'new commit has passing check')
+
+  const waitlistTask = projectTasks(snap).find(t => t.id === 'web-task-waitlist')
+  assert.equal(waitlistTask.work_status, 'reported_done', 'fix must not auto-accept owner completion')
+  assert.equal(waitlistTask.completed, false)
+
+  await req('/actions/web-act-1/approve', {})
+  await req('/tour', { complete_signal: 'exported_handoff' })
+
+  snap = ws.snapshot()
+  for (const step of snap.tour_steps) {
+    assert.equal(getStepProgress(snap, step).completed, true, `step ${step.id} should be completed`)
+  }
+  const outcome = buildOutcomeSummary(snap)
+  assert.ok(outcome.changed.length >= 2)
+  assert.ok(outcome.unresolved.some(u => /owner acceptance/i.test(u)))
+  assert.ok(outcome.nextNeeds.length >= 1)
+})
+
+test('developer tool journey completes ADR, criteria, session resume, new evidence, and memory update', async () => {
+  const store = createPortfolioStore(memory())
+  const ws = store.workspace('sim-tool')
+  const req = (path, body = {}) => ws.request(`/api/projects/sim-tool${path}`, post(body))
+
+  await req('/tour', { complete_signal: 'inspected_adr' })
+  await req('/tour', { complete_signal: 'checked_criteria' })
+  const resumeRes = await req('/capture/resume', { session_id: 'tool-sess-1' })
+  assert.equal(resumeRes.status, 200)
+  await req('/story/fix', {})
+
+  let snap = ws.snapshot()
+  assert.equal(snap.sessions.find(s => s.id === 'tool-sess-1').status, 'active')
+  assert.equal(taskEvidence(snap, 'tool-task-scan').stale.length, 1)
+  assert.equal(projectTasks(snap).find(t => t.id === 'tool-task-scan').work_status, 'blocked')
+
+  // Update project memory via Development status document proposal + approve
+  await req('/documents/sample-doc-status/propose', {})
+  snap = ws.snapshot()
+  const docProp = snap.document_proposals.at(-1)
+  assert.ok(docProp)
+  await req(`/document-proposals/${docProp.id}/approve`, {})
+
+  snap = ws.snapshot()
+  for (const step of snap.tour_steps) {
+    assert.equal(getStepProgress(snap, step).completed, true, `step ${step.id} should be completed`)
+  }
+})
+
+test('SaaS product journey promotes bug once, requires both context & board movement, and separates review approval from accepted_done', async () => {
+  const store = createPortfolioStore(memory())
+  const ws = store.workspace('sim-product')
+  const req = (path, body = {}) => ws.request(`/api/projects/sim-product${path}`, post(body))
+
+  await req('/tour', { complete_signal: 'inspected_bugs' })
+  await req('/bugs/prod-bug-scroll/promote', {})
+  const countAfterFirst = projectTasks(ws.snapshot()).length
+  await req('/bugs/prod-bug-scroll/promote', {})
+  assert.equal(projectTasks(ws.snapshot()).length, countAfterFirst, 'repeat promote must not duplicate task')
+
+  // Adding comment alone should not satisfy context_work
+  await req('/tasks/prod-task-assign/comments', { author: 'You (Lead)', text: 'Verified tag normalization.' })
+  let snap = ws.snapshot()
+  assert.equal(getStepProgress(snap, snap.tour_steps.find(s => s.id === 'context_work')).completed, false)
+
+  // Moving work status completes context_work
+  await ws.request('/api/projects/sim-product/tasks/prod-task-keys', { method: 'PATCH', body: JSON.stringify({ work_status: 'in_progress' }) })
+
+  // Approving Codex reported_done proposal must NOT mark completed = true
+  await req('/proposals/prod-prop-1/approve', {})
+  snap = ws.snapshot()
+  const assignTask = projectTasks(snap).find(t => t.id === 'prod-task-assign')
+  assert.equal(assignTask.work_status, 'reported_done')
+  assert.equal(assignTask.completed, false, 'approving reported_done proposal must keep owner acceptance separate')
+
+  await req('/tour', { complete_signal: 'exported_handoff' })
+  snap = ws.snapshot()
+  for (const step of snap.tour_steps) {
+    assert.equal(getStepProgress(snap, step).completed, true, `step ${step.id} should be completed`)
+  }
+})
+
 
 
 

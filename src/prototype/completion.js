@@ -103,9 +103,16 @@ export function changeCompletion(project, parts, method, body, record) {
     if (typeof body.unskip_step === 'string') {
       project.tour_skipped = (project.tour_skipped || []).filter(id => id !== body.unskip_step)
     }
+    if (typeof body.complete_signal === 'string' && body.complete_signal.trim()) {
+      project.tour_signals ||= []
+      if (!project.tour_signals.includes(body.complete_signal.trim())) {
+        project.tour_signals.push(body.complete_signal.trim())
+      }
+    }
     if (body.reset) {
       project.tour_dismissed = false
       project.tour_skipped = []
+      project.tour_signals = []
     }
     return result(200)
   }
@@ -166,7 +173,8 @@ export function changeCompletion(project, parts, method, body, record) {
       project.repository.head = nextCommit
       const fields = { task_id: targetTask.id, session_id: `session-fix-${crypto.randomUUID().slice(0, 6)}`, commit: nextCommit }
       record(`Commit fix for "${targetTask.title}".`, { ...fields, source: 'git', kind: 'commit', files: ['src/fix-patch.js'] })
-      record(`Checks passed on ${nextCommit} for "${targetTask.title}". Earlier failing checks are now stale; review coverage before accepting.`, { ...fields, source: 'test', kind: 'test_result', result: 'passed' })
+      record(`Checks passed on ${nextCommit} for "${targetTask.title}". Earlier failing checks are preserved as stale history; owner acceptance remains separate.`, { ...fields, source: 'test', kind: 'test_result', result: 'passed' })
+      targetTask.verification_status = 'passed'
       project.sessions.push({
         id: fields.session_id,
         task_id: fields.task_id,
@@ -174,9 +182,9 @@ export function changeCompletion(project, parts, method, body, record) {
         agent: 'Codex (simulated)',
         objective: `Fix failing check on "${targetTask.title}"`,
         reported_work: `Applied fix on ${nextCommit} with passing sample check.`,
-        discoveries: 'Previous failing evidence belonged to an earlier commit.',
-        blockers: 'None reported.',
-        remaining_work: 'Owner review needed to verify coverage and accept completion.',
+        discoveries: 'Previous failing evidence belonged to an earlier commit and remains preserved.',
+        blockers: 'Owner review needed to resolve blocker and accept completion.',
+        remaining_work: 'Owner acceptance remains separate—review evidence and mark Accepted complete when ready.',
         date: '2026-11-02',
         status: 'active',
         revision: 0,
@@ -290,8 +298,12 @@ export function changeCompletion(project, parts, method, body, record) {
           const task = tasks.find(t => t.id === item.task_id)
           if (task) {
             task.work_status = item.work_status
-            task.completed = ['reported_done', 'accepted_done'].includes(task.work_status)
+            task.completed = task.work_status === 'accepted_done'
             task.revision = (task.revision || 0) + 1
+            for (const stage of project.stages || []) {
+              stage.tasks = (stage.milestones || []).flatMap(m => m.tasks || [])
+              stage.complete = stage.tasks.length > 0 && stage.tasks.every(t => t.work_status === 'accepted_done')
+            }
             applied++
           }
         } else if (item.kind === 'task_edit') {
@@ -362,6 +374,9 @@ export function changeCompletion(project, parts, method, body, record) {
   if (collection === 'bugs' && method === 'POST' && action === 'promote') {
     const bug = project.bugs.find(item => item.id === id)
     if (!bug) return result(404, 'Bug not found.')
+    if (bug.task_id && tasks.some(item => item.id === bug.task_id)) {
+      return result(200)
+    }
     let stage = project.stages[0]
     let milestone = stage?.milestones?.[0]
     if (!milestone) {

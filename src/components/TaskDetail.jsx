@@ -11,9 +11,17 @@ const CHECK_CYCLE = ['unverified', 'verified', 'failing']
 const CHECK_LABELS = { unverified: 'Unverified', verified: 'Verified', failing: 'Failing' }
 const QUICK_TAGS = ['bug', 'ux', 'api', 'docs', 'tech-debt']
 
-export default function TaskDetail({ task, tasks, project, onSave, onClose, onNavigate, onFollowupChange, onOpenTask }) {
+export default function TaskDetail({ task, tasks, project, onSave, onClose, onNavigate, onFollowupChange, onExportUsed, onOpenTask }) {
   const detailRef = useRef(null)
   useEffect(() => { detailRef.current?.focus({ preventScroll: true }); detailRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' }) }, [])
+  useEffect(() => {
+    if (!project?.isPrototype || !onFollowupChange) return
+    if (project.id === 'sim-website' && task.id === 'web-task-waitlist' && !(project.tour_signals || []).includes('compared_claim')) {
+      onFollowupChange('/tour', 'POST', { complete_signal: 'compared_claim' }).catch(() => {})
+    } else if (project.id === 'sim-tool' && task.id === 'tool-task-scan' && !(project.tour_signals || []).includes('checked_criteria')) {
+      onFollowupChange('/tour', 'POST', { complete_signal: 'checked_criteria' }).catch(() => {})
+    }
+  }, [project?.id, task.id])
   const [draft, setDraft] = useState(() => taskDraft(task))
   const baseline = useRef(taskDraft(task))
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline.current)
@@ -230,6 +238,12 @@ export default function TaskDetail({ task, tasks, project, onSave, onClose, onNa
         </ul>
       </div>
     )}
+    {task.verification_status === 'passed' && task.work_status !== 'accepted_done' && (
+      <div className="prototype-readiness" role="status">
+        <strong>Passing check recorded — owner acceptance remains separate</strong>
+        <p>Earlier failing checks stay visible below as stale history. Change Work status to &ldquo;Accepted complete&rdquo; and save when you are ready to accept this task.</p>
+      </div>
+    )}
 
     <form className="prototype-form" onSubmit={submit}>
       <label>Task title<input required readOnly={saving} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label>
@@ -314,8 +328,7 @@ export default function TaskDetail({ task, tasks, project, onSave, onClose, onNa
           {decisions.map(dec => <label className="prototype-checkbox-label" key={dec.id}><input type="checkbox" checked={draft.decision_ids.includes(dec.id)} onChange={e => setDraft({ ...draft, decision_ids: e.target.checked ? [...draft.decision_ids, dec.id] : draft.decision_ids.filter(id => id !== dec.id) })}/>{dec.title} ({dec.status})</label>)}
           {!decisions.length && <p>No decisions recorded yet. Add one in Knowledge → Decisions.</p>}
         </fieldset>
-        <p className="prototype-clock">Sample edits persist in browser storage. Use Reset session edits in the top banner to restore the sample.</p>
-        <p>Work status records progress. Test evidence is tracked separately.</p>
+        <p className="prototype-clock">Work status records owner progress. Verification evidence is tracked separately below.</p>
       {error && <p role="alert">{error}</p>}
       <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save task details'}</button>
     </form>
@@ -443,7 +456,7 @@ export default function TaskDetail({ task, tasks, project, onSave, onClose, onNa
         </form>
       </section>
 
-      <DevelopmentContinuity project={project} taskId={task.id} onChange={onFollowupChange} onOpenTask={onOpenTask} onNavigate={onNavigate}/>
+      <DevelopmentContinuity project={project} taskId={task.id} onChange={onFollowupChange} onOpenTask={onOpenTask} onNavigate={onNavigate} onExportUsed={onExportUsed}/>
       <ReminderPanel project={project} taskId={task.id} onChange={onFollowupChange} onOpenTask={onOpenTask}/>
       <div className="prototype-linked-records">
         <h4>Related project knowledge</h4>
@@ -451,7 +464,6 @@ export default function TaskDetail({ task, tasks, project, onSave, onClose, onNa
         {project.decisions.filter(decision => task.decision_ids?.includes(decision.id)).map(decision => <button key={decision.id} type="button" className="btn btn-secondary" onClick={() => onNavigate('decisions')}>View decision: {decision.title} →</button>)}
         {!project.decisions.some(decision => task.decision_ids?.includes(decision.id)) && <p>No current decision linked to this task.</p>}
         <button type="button" className="btn btn-secondary" onClick={() => onNavigate('spec')}>Project brief &amp; scope →</button>
-        <p>Sample file paths, simulated commits, and verification outcomes are shown in the evidence view. Connect sources or simulate new commits in Activity.</p>
       </div>
   </section>
 }

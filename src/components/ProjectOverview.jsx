@@ -44,7 +44,7 @@ export default function ProjectOverview({ project, onSave, onOpenTask, onNavigat
       <div><strong>{project.blockers.length}</strong><span>Recorded blockers</span></div>
       <div><strong>{project.open_questions.length}</strong><span>Open questions</span></div>
     </div>
-    <p className="prototype-clock">Sample date: {SAMPLE_DATE} · GitHub (simulated read-only): {githubConnected ? project.repository?.name || project.integrations.github.repository : 'Not connected'} · Codex (simulated): {codexConnected ? 'Paired' : 'Not paired'}.</p>
+    <p className="prototype-clock">Sample date: {SAMPLE_DATE} · GitHub (read-only): {githubConnected ? project.repository?.name || project.integrations.github.repository : 'Not connected'} · Codex: {codexConnected ? 'Paired' : 'Not paired'}</p>
     {deltaDigest && (
       <div className="prototype-panel prototype-note">
         <strong>Since your last coding session</strong>

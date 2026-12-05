@@ -58,6 +58,8 @@ export default function RoadmapTab({
   onSaveTask,
   onNavigate,
   onFollowupChange,
+  onExportUsed,
+  focusSection,
   sampleNotice,
 }) {
   const [viewMode, setViewMode] = useState('roadmap') // roadmap | board | focus | bugs | shipped
@@ -115,6 +117,23 @@ export default function RoadmapTab({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [sampleProject])
+
+  useEffect(() => {
+    if (focusSection === 'plan-bugs-queue') setViewMode('bugs')
+    else if (focusSection === 'plan-board') setViewMode('board')
+    else if (focusSection === 'plan-focus') setViewMode('focus')
+    else if (focusSection === 'plan-shipped') setViewMode('shipped')
+  }, [focusSection])
+
+  useEffect(() => {
+    if (
+      viewMode === 'bugs' &&
+      project?.id === 'sim-product' &&
+      !(project.tour_signals || []).includes('inspected_bugs')
+    ) {
+      onFollowupChange?.('/tour', 'POST', { complete_signal: 'inspected_bugs' }).catch(() => {})
+    }
+  }, [viewMode, project?.id])
 
   function includeTask(task) {
     if (!sampleProject) return true
@@ -440,6 +459,7 @@ export default function RoadmapTab({
           onClose={() => onSelectTask(null)}
           onNavigate={onNavigate}
           onFollowupChange={onFollowupChange}
+          onExportUsed={onExportUsed}
           onOpenTask={onSelectTask}
         />
       )}
@@ -905,12 +925,14 @@ export default function RoadmapTab({
 
           {bugs.length ? (
             <div className="prototype-record-list">
-              {bugs.map(bug => (
+              {bugs.map(bug => {
+                const linkedTask = bug.task_id ? tasks.find(t => t.id === bug.task_id) : null
+                return (
                 <article className="prototype-record" key={bug.id}>
                   <div className="prototype-section-head">
                     <div>
                       <h4>{bug.title}</h4>
-                      <span className="prototype-clock">Severity: {bug.severity} · Status: {bug.status.replace('_', ' ')}</span>
+                      <span className="prototype-clock">Severity: {bug.severity} · Status: {bug.status.replace('_', ' ')}{linkedTask ? ` · Linked task: ${linkedTask.title}` : ''}</span>
                     </div>
                     <div className="prototype-inline-actions">
                       <select
@@ -923,22 +945,26 @@ export default function RoadmapTab({
                         <option value="closed">Closed</option>
                       </select>
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBugEditing(bug)}>Edit</button>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => runFollowup(`/bugs/${bug.id}/promote`, 'POST', {}, `Promoted "${bug.title}" to a roadmap fix task.`)}
-                      >
-                        Promote to task →
-                      </button>
-                      {bug.task_id && tasks.some(t => t.id === bug.task_id) && (
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSelectTask(bug.task_id)}>Open linked task</button>
+                      {linkedTask ? (
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => onSelectTask(linkedTask.id)}>
+                          Open linked task →
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => runFollowup(`/bugs/${bug.id}/promote`, 'POST', {}, `Promoted "${bug.title}" to a roadmap task.`)}
+                        >
+                          Promote to task →
+                        </button>
                       )}
                     </div>
                   </div>
                   <p><strong>Reproduce:</strong> {bug.steps}</p>
                   <p><strong>Expected:</strong> {bug.expected} · <strong>Actual:</strong> {bug.actual}</p>
                 </article>
-              ))}
+                )
+              })}
             </div>
           ) : (
             <p className="prototype-clock">No bugs logged in this workspace yet.</p>
@@ -960,7 +986,7 @@ export default function RoadmapTab({
                 type="button"
                 className="btn btn-secondary"
                 onClick={async () => {
-                  try { await navigator.clipboard.writeText(changelogMarkdown); setActionMessage('Release changelog copied to clipboard.') }
+                  try { await navigator.clipboard.writeText(changelogMarkdown); setActionMessage('Release changelog copied to clipboard.'); onExportUsed?.('changelog') }
                   catch { setActionMessage('Copy unavailable — use the Markdown preview below.') }
                 }}
               >
@@ -979,6 +1005,7 @@ export default function RoadmapTab({
                   link.click()
                   link.remove()
                   setTimeout(() => URL.revokeObjectURL(url), 1000)
+                  onExportUsed?.('changelog')
                 }}
               >
                 Download CHANGELOG.md

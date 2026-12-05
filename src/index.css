@@ -9629,8 +9629,115 @@ h4, .project-card-title, .adr-title, .history-summary {
 .sim-completed-jump:hover {
   text-decoration: underline;
 }
+.project-card-kickers {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.start-here-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--gold);
+  background: var(--accent-soft);
+  color: var(--gold);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sim-tracker-counts {
+  font-variant-numeric: tabular-nums;
+}
+.sim-sample-intro {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.48;
+  color: var(--text);
+}
+.sim-sample-intro strong {
+  color: var(--text-heading);
+}
+.simulation-step-tab.is-skipped {
+  border-style: dashed;
+  color: var(--muted);
+}
+.simulation-step-tab.is-skipped span:first-child {
+  color: var(--muted);
+  font-weight: 700;
+}
+.sim-step-status-kicker.is-done {
+  color: var(--status-ok);
+}
+.sim-step-status-kicker.is-skipped {
+  color: var(--muted);
+}
+.sim-step-next-action {
+  margin-top: 6px !important;
+  color: var(--text) !important;
+}
+.sim-step-subchecks {
+  margin-top: 4px !important;
+  font-size: 0.77rem !important;
+  color: var(--muted) !important;
+}
+.sim-completed-item.is-skipped {
+  border-style: dashed;
+  background: transparent;
+}
+.sim-skipped-icon {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.82rem;
+  flex-shrink: 0;
+}
+.sim-outcome-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.sim-outcome-col {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  min-width: 0;
+}
+.sim-outcome-kicker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-heading);
+  margin-bottom: 5px;
+}
+.sim-outcome-col p,
+.sim-outcome-col ul {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.sim-outcome-col ul {
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 @media (max-width: 900px) {
   .sim-tracker-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sim-outcome-summary {
     grid-template-columns: minmax(0, 1fr);
   }
 }

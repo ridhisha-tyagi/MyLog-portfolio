@@ -20,6 +20,7 @@ export default function MonitorTab({
   onFollowupChange,
   onOpenTask,
   onNavigate,
+  onExportUsed,
   focusSection,
 }) {
   const [subTab, setSubTab] = useState('timeline')
@@ -28,6 +29,16 @@ export default function MonitorTab({
     else if (focusSection === 'sample-evidence-blockers') setSubTab('evidence')
     else if (focusSection?.startsWith('session-') || focusSection?.startsWith('event-')) setSubTab('timeline')
   }, [focusSection])
+
+  useEffect(() => {
+    if (
+      subTab === 'evidence' &&
+      currentProject?.id === 'sim-website' &&
+      !(currentProject.tour_signals || []).includes('inspected_blocker')
+    ) {
+      onFollowupChange?.('/tour', 'POST', { complete_signal: 'inspected_blocker' }).catch(() => {})
+    }
+  }, [subTab, currentProject?.id])
 
   const evidenceTasks = projectTasks(currentProject).filter(task =>
     currentProject.activity.some(event => event.task_id === task.id && ['test_result', 'completion_claim', 'commit'].includes(event.kind)))
@@ -67,12 +78,14 @@ export default function MonitorTab({
       )}
       {subTab === 'timeline' && <>
         <PrototypeCompletion mode="activity" project={currentProject} onChange={onFollowupChange} onOpenTask={onOpenTask} onNavigate={onNavigate}/>
-        <DevelopmentContinuity project={currentProject} onChange={onFollowupChange} onOpenTask={onOpenTask} onNavigate={onNavigate}/>
+        <DevelopmentContinuity project={currentProject} onChange={onFollowupChange} onOpenTask={onOpenTask} onNavigate={onNavigate} onExportUsed={onExportUsed}/>
       </>}
       {subTab === 'evidence' && (
-        evidenceTasks.length
-          ? evidenceTasks.map(task => <TaskEvidence key={task.id} project={currentProject} taskId={task.id}/>)
-          : <p className="prototype-panel">No task commit or test evidence recorded yet. Simulate a session in Sessions &amp; Timeline to inspect evidence vs. claims.</p>
+        <div id="sample-evidence-blockers" className="prototype-followup">
+          {evidenceTasks.length
+            ? evidenceTasks.map(task => <TaskEvidence key={task.id} project={currentProject} taskId={task.id} onChange={onFollowupChange} onOpenTask={onOpenTask}/>)
+            : <p className="prototype-panel">No task commit or test evidence recorded yet. Simulate a session in Sessions &amp; Timeline to inspect evidence vs. claims.</p>}
+        </div>
       )}
       {subTab === 'evidence' && (
       <div className="monitor-blockers-section">

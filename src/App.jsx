@@ -1,19 +1,10 @@
 import UnsavedChangesDialog from './components/UnsavedChangesDialog'
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import { collectUnsavedDiscards } from './utils/draftGuard'
 import ProjectOverview from './components/ProjectOverview'
-import DocumentReview from './components/DocumentReview'
-import StatusSharing from './components/StatusSharing'
-import PrototypeCompletion from './components/PrototypeCompletion'
-import ArtifactsTab from './components/ArtifactsTab'
-import ReviewInbox from './components/ReviewInbox'
 import LandingPage from './components/LandingPage'
 import Sidebar from './components/Sidebar'
 import TopNav from './components/TopNav'
-import LivingSpecTab from './components/LivingSpecTab'
-import RoadmapTab from './components/RoadmapTab'
-import DecisionLedgerTab from './components/DecisionLedgerTab'
-import MonitorTab from './components/MonitorTab'
 import QuickLogModal from './components/QuickLogModal'
 import LillyPetAssistant from './components/LillyPetAssistant'
 import MeetingNotes from './components/MeetingNotes'
@@ -22,6 +13,16 @@ import SimulationProgressTracker from './components/SimulationProgressTracker'
 import { SAMPLE_PROJECT_ID, routeWorkspaceRequest } from './prototype/workspace'
 import { portfolioStore } from './portfolio/store.js'
 import { portfolioFetch } from './portfolio/network.js'
+
+const DocumentReview = lazy(() => import('./components/DocumentReview'))
+const StatusSharing = lazy(() => import('./components/StatusSharing'))
+const PrototypeCompletion = lazy(() => import('./components/PrototypeCompletion'))
+const ArtifactsTab = lazy(() => import('./components/ArtifactsTab'))
+const ReviewInbox = lazy(() => import('./components/ReviewInbox'))
+const LivingSpecTab = lazy(() => import('./components/LivingSpecTab'))
+const RoadmapTab = lazy(() => import('./components/RoadmapTab'))
+const DecisionLedgerTab = lazy(() => import('./components/DecisionLedgerTab'))
+const MonitorTab = lazy(() => import('./components/MonitorTab'))
 
 export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpired } = {}) {
   const [projects, setProjects] = useState([])
@@ -61,6 +62,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
         setKnowledgeSubTab('definition')
       }
       setSourceNoteId(tab === 'spec' || noteId?.startsWith('meeting-') ? (noteId?.replace(/^meeting-/, '') || null) : null)
+      if (target === 'plan' && noteId) setSelectedSampleTaskId(null)
       setFocusSection(noteId || (tab === 'decisions' ? 'knowledge-decisions' : null))
       setActiveTab(target)
     })
@@ -104,11 +106,26 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setShowSearchModal(prev => !prev)
+      } else if (event.key === 'Escape') {
+        if (confirmDialog) setConfirmDialog(null)
+        else if (projectToDelete) setProjectToDelete(null)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [currentProject])
+  }, [currentProject, confirmDialog, projectToDelete])
+
+  useEffect(() => {
+    if (currentProject || (!confirmDialog && !projectToDelete)) return
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        if (confirmDialog) setConfirmDialog(null)
+        else if (projectToDelete) setProjectToDelete(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [currentProject, confirmDialog, projectToDelete])
 
   // AI & Updates
   const [dailyUpdate, setDailyUpdate] = useState('')
@@ -581,6 +598,23 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
     return fresh
   }
 
+  useEffect(() => {
+    if (
+      activeTab === 'knowledge' &&
+      knowledgeSubTab === 'decisions' &&
+      currentProject?.id === 'sim-tool' &&
+      !(currentProject.tour_signals || []).includes('inspected_adr')
+    ) {
+      changeSampleFollowup('/tour', 'POST', { complete_signal: 'inspected_adr' }).catch(() => {})
+    }
+  }, [activeTab, knowledgeSubTab, currentProject?.id])
+
+  const handleExportUsed = useCallback(() => {
+    if (currentProject?.isPrototype) {
+      changeSampleFollowup('/tour', 'POST', { complete_signal: 'exported_handoff' }).catch(() => {})
+    }
+  }, [currentProject?.id, currentProject?.isPrototype])
+
   function openSampleTask(id) { guardNavigation(() => { setSelectedSampleTaskId(id); setActiveTab('plan'); setSampleNotice('') }) }
 
   async function updateStage(stageIndex, field, value) {
@@ -836,7 +870,7 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
           {/* 2. Workspace Main Viewport */}
           <div className="workspace-main-area">
             {isSample && <section className="prototype-banner" aria-label="Prototype sample workspace">
-              <div><strong>SIMULATION · LOCAL BROWSER STORE</strong><p>Edits save locally in this browser. AI drafts, repository events, and exports are safely simulated.</p></div>
+              <div><strong>SIMULATION · LOCAL BROWSER STORE</strong><p>Saved locally in this browser; commits, checks, agent reports, and exports are simulated safely.</p></div>
               <div className="prototype-inline-actions">
                 {currentProject?.isPrototype && currentProject?.tour_dismissed && (
                   <button
@@ -909,8 +943,23 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                       />
 
                       {activeTab === 'overview' && <div className="tab-pane"><ProjectOverview key={currentProject.id} project={currentProject} onSave={saveSampleProject} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
-                      {activeTab === 'review' && <div className="tab-pane">{reviewNotice && <p role="status">{reviewNotice}</p>}<ReviewInbox project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
-                      {activeTab === 'utilities' && <div className="tab-pane"><h2>Utilities</h2><StatusSharing project={currentProject} onChange={changeSampleFollowup}/><PrototypeCompletion mode="utilities" project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/></div>}
+                      {activeTab === 'review' && (
+                        <div className="tab-pane">
+                          {reviewNotice && <p role="status">{reviewNotice}</p>}
+                          <Suspense fallback={<div className="tab-loading-state"><div className="loading-spinner" aria-hidden="true" /><p>Loading review inbox…</p></div>}>
+                            <ReviewInbox project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/>
+                          </Suspense>
+                        </div>
+                      )}
+                      {activeTab === 'utilities' && (
+                        <div className="tab-pane">
+                          <h2>Utilities</h2>
+                          <Suspense fallback={<div className="tab-loading-state"><div className="loading-spinner" aria-hidden="true" /><p>Loading utilities…</p></div>}>
+                            <StatusSharing project={currentProject} onChange={changeSampleFollowup}/>
+                            <PrototypeCompletion mode="utilities" project={currentProject} onChange={changeSampleFollowup} onOpenTask={openSampleTask} onNavigate={navigateKnowledge}/>
+                          </Suspense>
+                        </div>
+                      )}
 
                       {activeTab === 'knowledge' && (
                         <div className="tab-pane">
@@ -933,126 +982,133 @@ export default function App({ ownerEmail, onSignOut, signingOut, onSessionExpire
                             ))}
                           </nav>
 
-                          {knowledgeSubTab === 'definition' && (
-                            <LivingSpecTab
-                              key={`${currentProject.id}-${projectLoadAttempt}`}
-                              section="definition"
-                              onScopeChange={(changes) => setCurrentProject(sampleWorkspace.current.updateScope(changes))}
-                              onFollowupChange={changeSampleFollowup}
-                              sourceNoteId={sourceNoteId}
-                              onOpenTask={openSampleTask}
-                              onNavigate={navigateKnowledge}
-                              currentProject={currentProject}
-                              projectDescInput={projectDescInput}
-                              setProjectDescInput={setProjectDescInput}
-                              handleCommitProjectDescription={handleCommitProjectDescription}
-                            />
-                          )}
+                          <Suspense fallback={<div className="tab-loading-state"><div className="loading-spinner" aria-hidden="true" /><p>Loading knowledge section…</p></div>}>
+                            {knowledgeSubTab === 'definition' && (
+                              <LivingSpecTab
+                                key={`${currentProject.id}-${projectLoadAttempt}`}
+                                section="definition"
+                                onScopeChange={(changes) => setCurrentProject(sampleWorkspace.current.updateScope(changes))}
+                                onFollowupChange={changeSampleFollowup}
+                                sourceNoteId={sourceNoteId}
+                                onOpenTask={openSampleTask}
+                                onNavigate={navigateKnowledge}
+                                currentProject={currentProject}
+                                projectDescInput={projectDescInput}
+                                setProjectDescInput={setProjectDescInput}
+                                handleCommitProjectDescription={handleCommitProjectDescription}
+                              />
+                            )}
 
-                          {knowledgeSubTab === 'decisions' && (
-                            <DecisionLedgerTab
-                              sampleProject={currentProject}
-                              onOpenTask={openSampleTask}
-                              projectDecisions={currentProject.decisions || []}
-                              isAddingDecision={isAddingDecision}
-                              setIsAddingDecision={setIsAddingDecision}
-                              newDecisionForm={newDecisionForm}
-                              setNewDecisionForm={setNewDecisionForm}
-                              handleCreateDecision={handleCreateDecision}
-                              editingDecisionId={editingDecisionId}
-                              setEditingDecisionId={setEditingDecisionId}
-                              editDecisionForm={editDecisionForm}
-                              setEditDecisionForm={setEditDecisionForm}
-                              handleSaveEditDecision={handleSaveEditDecision}
-                              handleDeleteDecision={handleDeleteDecision}
-                            />
-                          )}
+                            {knowledgeSubTab === 'decisions' && (
+                              <DecisionLedgerTab
+                                sampleProject={currentProject}
+                                onOpenTask={openSampleTask}
+                                projectDecisions={currentProject.decisions || []}
+                                isAddingDecision={isAddingDecision}
+                                setIsAddingDecision={setIsAddingDecision}
+                                newDecisionForm={newDecisionForm}
+                                setNewDecisionForm={setNewDecisionForm}
+                                handleCreateDecision={handleCreateDecision}
+                                editingDecisionId={editingDecisionId}
+                                setEditingDecisionId={setEditingDecisionId}
+                                editDecisionForm={editDecisionForm}
+                                setEditDecisionForm={setEditDecisionForm}
+                                handleSaveEditDecision={handleSaveEditDecision}
+                                handleDeleteDecision={handleDeleteDecision}
+                              />
+                            )}
 
-                          {knowledgeSubTab === 'documents' && (
-                            <DocumentReview
-                              project={currentProject}
-                              onChange={changeSampleFollowup}
-                              onOpenTask={openSampleTask}
-                              onNavigate={navigateKnowledge}
-                            />
-                          )}
+                            {knowledgeSubTab === 'documents' && (
+                              <DocumentReview
+                                project={currentProject}
+                                onChange={changeSampleFollowup}
+                                onOpenTask={openSampleTask}
+                                onNavigate={navigateKnowledge}
+                              />
+                            )}
 
-                          {knowledgeSubTab === 'meetings' && (
-                            <MeetingNotes
-                              sourceNoteId={sourceNoteId}
-                              project={currentProject}
-                              onChange={changeSampleFollowup}
-                              onOpenTask={openSampleTask}
-                            />
-                          )}
+                            {knowledgeSubTab === 'meetings' && (
+                              <MeetingNotes
+                                sourceNoteId={sourceNoteId}
+                                project={currentProject}
+                                onChange={changeSampleFollowup}
+                                onOpenTask={openSampleTask}
+                              />
+                            )}
 
-                          {knowledgeSubTab === 'exports' && (
-                            <ArtifactsTab
-                              currentProject={currentProject}
-                              onArtifactExport={() => {
-                                if (currentProject?.isPrototype) {
-                                  changeSampleFollowup('/tour', 'POST', {
-                                    skip_step: currentProject.id === 'sim-tool' ? 'handoff' : 'exports',
-                                  }).catch(() => {})
-                                }
-                              }}
-                            />
-                          )}
+                            {knowledgeSubTab === 'exports' && (
+                              <ArtifactsTab
+                                currentProject={currentProject}
+                                onArtifactExport={handleExportUsed}
+                              />
+                            )}
+                          </Suspense>
                         </div>
                       )}
 
                       {activeTab === 'plan' && (
-                        <RoadmapTab
-                          workspaceProject={currentProject}
-                          sampleProject={currentProject}
-                          selectedTaskId={selectedSampleTaskId}
-                          onSelectTask={id => guardNavigation(() => {
-                            setSelectedSampleTaskId(id)
-                            setSampleNotice('')
-                          })}
-                          onSaveTask={saveSampleTask}
-                          onFollowupChange={changeSampleFollowup}
-                          onNavigate={navigateKnowledge}
-                          sampleNotice={sampleNotice}
-                          plan={currentProject.stages || []}
-                          completedCount={completedStages}
-                          totalCount={totalStages}
-                          progressPercent={progressPercent}
-                          updateStage={updateStage}
-                          addStage={addStage}
-                          deleteStage={deleteStage}
-                          toggleTaskComplete={toggleTaskComplete}
-                          updateTaskTitle={updateTaskTitle}
-                          addTaskToStage={addTaskToStage}
-                          deleteTask={deleteTask}
-                          handleUpdateMilestone={handleUpdateMilestone}
-                          newTaskInputs={newTaskInputs}
-                          setNewTaskInputs={setNewTaskInputs}
-                          setCurrentProject={setCurrentProject}
-                        />
+                        <div className="tab-pane">
+                          <Suspense fallback={<div className="tab-loading-state"><div className="loading-spinner" aria-hidden="true" /><p>Loading roadmap &amp; tasks…</p></div>}>
+                            <RoadmapTab
+                              workspaceProject={currentProject}
+                              sampleProject={currentProject}
+                              selectedTaskId={selectedSampleTaskId}
+                              onSelectTask={id => guardNavigation(() => {
+                                setSelectedSampleTaskId(id)
+                                setSampleNotice('')
+                              })}
+                              onSaveTask={saveSampleTask}
+                              onFollowupChange={changeSampleFollowup}
+                              onExportUsed={handleExportUsed}
+                              focusSection={focusSection}
+                              onNavigate={navigateKnowledge}
+                              sampleNotice={sampleNotice}
+                              plan={currentProject.stages || []}
+                              completedCount={completedStages}
+                              totalCount={totalStages}
+                              progressPercent={progressPercent}
+                              updateStage={updateStage}
+                              addStage={addStage}
+                              deleteStage={deleteStage}
+                              toggleTaskComplete={toggleTaskComplete}
+                              updateTaskTitle={updateTaskTitle}
+                              addTaskToStage={addTaskToStage}
+                              deleteTask={deleteTask}
+                              handleUpdateMilestone={handleUpdateMilestone}
+                              newTaskInputs={newTaskInputs}
+                              setNewTaskInputs={setNewTaskInputs}
+                              setCurrentProject={setCurrentProject}
+                            />
+                          </Suspense>
+                        </div>
                       )}
 
                       {(activeTab === 'monitor' || activeTab === 'activity') && (
-                        <MonitorTab
-                          key={`${currentProject.id}-${projectLoadAttempt}`}
-                          focusSection={focusSection}
-                          onNavigate={navigateKnowledge}
-                          onFollowupChange={changeSampleFollowup}
-                          onOpenTask={openSampleTask}
-                          currentProject={currentProject}
-                          projectBlockers={currentProject.blockers || []}
-                          isAddingBlocker={isAddingBlocker}
-                          setIsAddingBlocker={setIsAddingBlocker}
-                          newBlockerForm={newBlockerForm}
-                          setNewBlockerForm={setNewBlockerForm}
-                          handleCreateBlocker={handleCreateBlocker}
-                          editingBlockerId={editingBlockerId}
-                          setEditingBlockerId={setEditingBlockerId}
-                          editBlockerForm={editBlockerForm}
-                          setEditBlockerForm={setEditBlockerForm}
-                          handleSaveEditBlocker={handleSaveEditBlocker}
-                          handleDeleteBlocker={handleDeleteBlocker}
-                        />
+                        <div className="tab-pane">
+                          <Suspense fallback={<div className="tab-loading-state"><div className="loading-spinner" aria-hidden="true" /><p>Loading activity monitor…</p></div>}>
+                            <MonitorTab
+                              key={`${currentProject.id}-${projectLoadAttempt}`}
+                              focusSection={focusSection}
+                              onNavigate={navigateKnowledge}
+                              onFollowupChange={changeSampleFollowup}
+                              onExportUsed={handleExportUsed}
+                              onOpenTask={openSampleTask}
+                              currentProject={currentProject}
+                              projectBlockers={currentProject.blockers || []}
+                              isAddingBlocker={isAddingBlocker}
+                              setIsAddingBlocker={setIsAddingBlocker}
+                              newBlockerForm={newBlockerForm}
+                              setNewBlockerForm={setNewBlockerForm}
+                              handleCreateBlocker={handleCreateBlocker}
+                              editingBlockerId={editingBlockerId}
+                              setEditingBlockerId={setEditingBlockerId}
+                              editBlockerForm={editBlockerForm}
+                              setEditBlockerForm={setEditBlockerForm}
+                              handleSaveEditBlocker={handleSaveEditBlocker}
+                              handleDeleteBlocker={handleDeleteBlocker}
+                            />
+                          </Suspense>
+                        </div>
                       )}
                     </>
                   )}

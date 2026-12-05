@@ -34,6 +34,15 @@ export default function LillyPetAssistant({
     }
   }, [isOpen, currentProject?.chat_messages, landingMessages, isAnalyzing, landingBusy, activeProposal])
 
+  useEffect(() => {
+    if (!isOpen) return
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setIsOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isOpen])
+
   const pendingProposals = (currentProject?.update_proposals || []).filter(item => item.status === 'pending')
   const hasPendingProposal = Boolean(activeProposal || pendingProposals.length > 0)
 

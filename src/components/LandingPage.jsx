@@ -66,6 +66,15 @@ export default function LandingPage({
     }
   }, [showCreateModal])
 
+  useEffect(() => {
+    if (!showSettingsModal) return
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setShowSettingsModal(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [showSettingsModal])
+
   function openCreateProject() {
     setCreateError('')
     setShowCreateModal(true)
@@ -282,9 +291,14 @@ export default function LandingPage({
                   <article key={project.id} className="workspace-project-card">
                     {/* Card Top Row */}
                     <div className="project-card-header">
-                      <span className="project-card-kicker">
-                        {SIMULATION_CATALOG[project.id]?.badge || project.phase || 'Workspace'}
-                      </span>
+                      <div className="project-card-kickers">
+                        {SIMULATION_CATALOG[project.id]?.startHere && (
+                          <span className="start-here-label">Start here</span>
+                        )}
+                        <span className="project-card-kicker">
+                          {SIMULATION_CATALOG[project.id]?.badge || project.phase || 'Workspace'}
+                        </span>
+                      </div>
                       <div className="project-card-actions" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
@@ -352,12 +366,12 @@ export default function LandingPage({
                       )}
 
                       <p className="project-card-desc">
-                        {project.description || 'Living development workspace and AI documentation context.'}
+                        {SIMULATION_CATALOG[project.id]?.intro || project.description || 'Living development workspace and AI documentation context.'}
                       </p>
-                      {(SIMULATION_CATALOG[project.id]?.highlights || project.client?.trim()) && (
+                      {(SIMULATION_CATALOG[project.id]?.tryPrompt || project.client?.trim()) && (
                         <p className="project-card-highlights">
                           {SIMULATION_CATALOG[project.id]
-                            ? SIMULATION_CATALOG[project.id].highlights
+                            ? <><strong>Try:</strong> {SIMULATION_CATALOG[project.id].tryPrompt}</>
                             : project.client.trim()}
                         </p>
                       )}
