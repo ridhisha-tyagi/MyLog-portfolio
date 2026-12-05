@@ -12,6 +12,8 @@ export default function QuickLogModal({
   handleCreateDecision,
   handleCreateBlocker,
   addTaskToStage,
+  onCreateStageWithTask,
+  analysisError,
   onFollowupChange,
   onOpenTask,
 }) {
@@ -44,37 +46,54 @@ export default function QuickLogModal({
   const [blkResolution, setBlkResolution] = useState('')
 
   // Task Form
-  const [selectedStageId, setSelectedStageId] = useState(currentProject?.stages?.[0]?.id || '')
+  const stages = currentProject?.stages || []
+  const [selectedStageId, setSelectedStageId] = useState(stages[0]?.id || '')
   const [taskTitle, setTaskTitle] = useState('')
+  const [localError, setLocalError] = useState('')
 
+  useEffect(() => {
+    if (!stages.length) {
+      if (selectedStageId) setSelectedStageId('')
+    } else if (!stages.some(s => s.id === selectedStageId)) {
+      setSelectedStageId(stages[0].id)
+    }
+  }, [stages, selectedStageId])
 
-  function submitDecision(e) {
+  async function submitDecision(e) {
     e.preventDefault()
     if (!decTitle.trim() || !decText.trim()) return
-    handleCreateDecision({
+    setLocalError('')
+    const ok = await handleCreateDecision({
       title: decTitle.trim(),
       decision: decText.trim(),
       reasoning: decReasoning.trim(),
       status: decStatus,
     })
-    onClose()
+    if (ok !== false) onClose()
+    else setLocalError('Could not save decision. Please try again.')
   }
 
-  function submitBlocker(e) {
+  async function submitBlocker(e) {
     e.preventDefault()
     if (!blkDesc.trim()) return
-    handleCreateBlocker({
+    setLocalError('')
+    const ok = await handleCreateBlocker({
       description: blkDesc.trim(),
       resolution_needed: blkResolution.trim(),
     })
-    onClose()
+    if (ok !== false) onClose()
+    else setLocalError('Could not record blocker. Please try again.')
   }
 
-  function submitTask(e) {
+  async function submitTask(e) {
     e.preventDefault()
-    if (!taskTitle.trim() || !selectedStageId) return
-    addTaskToStage(selectedStageId, taskTitle.trim())
-    onClose()
+    if (!taskTitle.trim()) return
+    setLocalError('')
+    const ok = selectedStageId
+      ? await addTaskToStage(selectedStageId, taskTitle.trim())
+      : await onCreateStageWithTask?.(taskTitle.trim())
+    if (ok !== false) onClose()
+    else setLocalError('Could not add task to roadmap. Please try again.')
   }
 
   return (
@@ -171,17 +190,20 @@ export default function QuickLogModal({
                 onChange={(e) => setDailyUpdate(e.target.value)}
                 placeholder="e.g., Finished CSV row validation, decided to limit CSV imports to 2 MB, blocked on date format rule…"
               />
+              {(localError || analysisError) && <p role="alert">{localError || analysisError}</p>}
               <div className="quick-modal-actions">
-                <button type="button" className="btn-secondary" onClick={onClose}>
+                <button type="button" className="btn-secondary" onClick={onClose} disabled={isAnalyzing}>
                   Cancel
                 </button>
                 <button
                   type="button"
                   className="btn-primary"
                   disabled={isAnalyzing || !dailyUpdate.trim()}
-                  onClick={() => {
-                    handleSendUpdate(dailyUpdate)
-                    onClose()
+                  onClick={async () => {
+                    setLocalError('')
+                    const ok = await handleSendUpdate(dailyUpdate)
+                    if (ok) onClose()
+                    else setLocalError('Could not draft update proposal. Check your message or try again.')
                   }}
                 >
                   {isAnalyzing ? 'Analyzing…' : '⚡ Parse & Organize'}
@@ -272,20 +294,24 @@ export default function QuickLogModal({
             <form onSubmit={submitTask} className="quick-tab-pane">
               <h3>Add Action Item to Stage</h3>
               <p className="spec-desc-sub">Add a concrete task to your development roadmap.</p>
-              <label className="field-label">
-                <span>Target Stage:</span>
-                <select
-                  className="record-select"
-                  value={selectedStageId}
-                  onChange={(e) => setSelectedStageId(e.target.value)}
-                >
-                  {(currentProject?.stages || []).map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.milestone || 'Stage'})
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {stages.length > 0 ? (
+                <label className="field-label">
+                  <span>Target Stage:</span>
+                  <select
+                    className="record-select"
+                    value={selectedStageId}
+                    onChange={(e) => setSelectedStageId(e.target.value)}
+                  >
+                    {stages.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.milestone || 'Stage'})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="prototype-clock">No stages exist yet — submitting will create Stage 1 automatically with this task.</p>
+              )}
               <input
                 className="record-input"
                 placeholder="Task description…"
@@ -293,12 +319,13 @@ export default function QuickLogModal({
                 onChange={(e) => setTaskTitle(e.target.value)}
                 required
               />
+              {localError && <p role="alert">{localError}</p>}
               <div className="quick-modal-actions">
                 <button type="button" className="btn-secondary" onClick={onClose}>
                   Cancel
                 </button>
-                <button type="submit" className="btn-primary" disabled={!taskTitle.trim() || !selectedStageId}>
-                  Add to Roadmap
+                <button type="submit" className="btn-primary" disabled={!taskTitle.trim()}>
+                  {stages.length > 0 ? 'Add to Roadmap' : 'Create Stage & Add Task'}
                 </button>
               </div>
             </form>

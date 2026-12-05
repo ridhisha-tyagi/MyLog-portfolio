@@ -181,15 +181,51 @@ export function createPortfolioStore(storage) {
           return response({ error: 'Select a valid MyLog export JSON file containing project name and stages.' }, 400)
         }
         const id = `portfolio-${crypto.randomUUID()}`
-        const base = createSampleProject()
+        const isSim = Boolean(incoming.simulation_kind)
+        const normalizedStages = incoming.stages.map((stage, idx) => {
+          const sId = stage?.id || `stage-${idx + 1}`
+          const rawTasks = Array.isArray(stage?.tasks) ? stage.tasks : []
+          const rawMilestones = Array.isArray(stage?.milestones) && stage.milestones.length
+            ? stage.milestones.map((m, mIdx) => ({
+                id: m?.id || `${sId}-m${mIdx + 1}`,
+                name: typeof m?.name === 'string' ? m.name : 'Milestone',
+                tasks: Array.isArray(m?.tasks) ? m.tasks : [],
+              }))
+            : [{
+                id: `${sId}-m1`,
+                name: typeof stage?.milestone === 'string' ? stage.milestone : stage?.milestone?.name || 'Milestone',
+                tasks: rawTasks,
+              }]
+          const allTasks = rawMilestones.flatMap(m => m.tasks)
+          return {
+            id: sId,
+            name: typeof stage?.name === 'string' && stage.name.trim() ? stage.name : `Stage ${idx + 1}`,
+            complete: Boolean(stage?.complete),
+            milestone: typeof stage?.milestone === 'string' ? stage.milestone : rawMilestones[0]?.name || 'Milestone',
+            milestones: rawMilestones,
+            tasks: allTasks,
+          }
+        })
         const imported = {
-          ...base,
           ...incoming,
           id,
           isPrototype: true,
+          simulation_kind: isSim ? incoming.simulation_kind : null,
           name: `${incoming.name.trim()}`,
+          stages: normalizedStages,
+          description: typeof incoming.description === 'string' ? incoming.description : '',
+          client: typeof incoming.client === 'string' ? incoming.client : '',
+          phase: typeof incoming.phase === 'string' && incoming.phase.trim() ? incoming.phase : 'Planning',
+          problem: typeof incoming.problem === 'string' ? incoming.problem : '',
+          target_user: typeof incoming.target_user === 'string' ? incoming.target_user : '',
+          outcome: typeof incoming.outcome === 'string' ? incoming.outcome : '',
+          open_questions: Array.isArray(incoming.open_questions) ? incoming.open_questions : [],
+          members: Array.isArray(incoming.members) && incoming.members.length
+            ? incoming.members
+            : [{ id: 'member-owner', name: 'You (Owner)', role: 'Builder' }],
           activity: Array.isArray(incoming.activity) ? incoming.activity : [],
           decisions: Array.isArray(incoming.decisions) ? incoming.decisions : [],
+          decision_versions: incoming.decision_versions && typeof incoming.decision_versions === 'object' ? incoming.decision_versions : {},
           blockers: Array.isArray(incoming.blockers) ? incoming.blockers : [],
           notes: Array.isArray(incoming.notes) ? incoming.notes : [],
           actions: Array.isArray(incoming.actions) ? incoming.actions : [],
@@ -200,8 +236,45 @@ export function createPortfolioStore(storage) {
           rules: Array.isArray(incoming.rules) ? incoming.rules : [],
           bugs: Array.isArray(incoming.bugs) ? incoming.bugs : [],
           feedback: Array.isArray(incoming.feedback) ? incoming.feedback : [],
-          documents: Array.isArray(incoming.documents) ? incoming.documents : createDocumentFixture({ ...base, ...incoming, id }),
+          document_proposals: Array.isArray(incoming.document_proposals) ? incoming.document_proposals : [],
+          update_proposals: Array.isArray(incoming.update_proposals) ? incoming.update_proposals : [],
+          queued_activity: Array.isArray(incoming.queued_activity) ? incoming.queued_activity : [],
+          chat_messages: Array.isArray(incoming.chat_messages) ? incoming.chat_messages : [],
+          tour_steps: isSim && Array.isArray(incoming.tour_steps) ? incoming.tour_steps : [],
+          tour_signals: isSim && Array.isArray(incoming.tour_signals) ? incoming.tour_signals : [],
+          tour_skipped: isSim && Array.isArray(incoming.tour_skipped) ? incoming.tour_skipped : [],
+          tour_dismissed: isSim ? Boolean(incoming.tour_dismissed) : false,
+          story_fixed: Boolean(incoming.story_fixed),
+          recovery_checkpoint: false,
+          sharing: incoming.sharing && typeof incoming.sharing === 'object' ? incoming.sharing : { draft: null, publications: [] },
+          preferences: incoming.preferences && typeof incoming.preferences === 'object' ? incoming.preferences : { muted: false, digest: true, capture: false, capture_mode: 'disconnected' },
+          completeness: Array.isArray(incoming.completeness)
+            ? incoming.completeness
+            : ['Scope and non-goals reviewed', 'Acceptance criteria reviewed', 'Verification coverage reviewed', 'Privacy and recovery reviewed'].map((title, index) => ({ id: `sample-check-${index}`, title, status: 'pending', reason: '' })),
+          repository: incoming.repository && typeof incoming.repository === 'object'
+            ? incoming.repository
+            : { id: 'unconnected', name: 'Not connected', branch: '', head: '' },
+          integrations: incoming.integrations && typeof incoming.integrations === 'object'
+            ? incoming.integrations
+            : {
+                github: {
+                  authorized: false,
+                  account: 'demo-builder',
+                  repository: '',
+                  available_repositories: ['demo-builder/pilot-app'],
+                  permissions: ['Read repository metadata', 'Read commits & branches', 'Read pull requests & checks'],
+                  last_synced: null,
+                },
+                codex: {
+                  connected: false,
+                  pairing_code: `MYLOG-${Math.random().toString(36).slice(2, 6).toUpperCase()}-2026`,
+                  paired_checkout: '',
+                  token_issued: false,
+                  last_report_at: null,
+                },
+              },
         }
+        imported.documents = Array.isArray(incoming.documents) ? incoming.documents : createDocumentFixture(imported)
         workspaces.set(id, createSampleWorkspace(imported)); persist()
         return response(workspaces.get(id).snapshot(), 201)
       }
@@ -217,6 +290,8 @@ export function createPortfolioStore(storage) {
           const templateData = buildTemplateData(body.template, id)
           Object.assign(project, {
             id,
+            isPrototype: true,
+            simulation_kind: null,
             name: body.name.trim(),
             description: typeof body.description === 'string' ? body.description.trim() : '',
             client: typeof body.client === 'string' ? body.client.trim() : '',
@@ -225,6 +300,7 @@ export function createPortfolioStore(storage) {
             target_user: typeof body.target_user === 'string' ? body.target_user.trim() : '',
             outcome: typeof body.outcome === 'string' ? body.outcome.trim() : '',
             open_questions: [],
+            members: [{ id: 'member-owner', name: 'You (Owner)', role: 'Builder' }],
             stages: templateData?.stages || [],
             decisions: templateData?.decisions || [],
             blockers: [],
@@ -242,6 +318,17 @@ export function createPortfolioStore(storage) {
             documents: [],
             document_proposals: [],
             update_proposals: [],
+            queued_activity: [],
+            chat_messages: [],
+            tour_steps: [],
+            tour_signals: [],
+            tour_skipped: [],
+            tour_dismissed: false,
+            story_fixed: false,
+            recovery_checkpoint: false,
+            sharing: { draft: null, publications: [] },
+            preferences: { muted: false, digest: true, capture: false, capture_mode: 'disconnected' },
+            completeness: ['Scope and non-goals reviewed', 'Acceptance criteria reviewed', 'Verification coverage reviewed', 'Privacy and recovery reviewed'].map((title, index) => ({ id: `sample-check-${index}`, title, status: 'pending', reason: '' })),
             repository: { id: 'unconnected', name: 'Not connected', branch: '', head: '' },
             integrations: {
               github: {
@@ -263,7 +350,7 @@ export function createPortfolioStore(storage) {
           })
           project.documents = createDocumentFixture(project).filter(doc => doc.kind === 'brief')
           workspaces.set(id, createSampleWorkspace(project)); persist()
-          return response(project, 201)
+          return response(workspaces.get(id).snapshot(), 201)
         }
       }
       const match = /^\/api\/projects\/([^/]+)(\/.*)?$/.exec(path)

@@ -60,6 +60,7 @@ export default function RoadmapTab({
   onFollowupChange,
   onExportUsed,
   focusSection,
+  focusSeq,
   sampleNotice,
 }) {
   const [viewMode, setViewMode] = useState('roadmap') // roadmap | board | focus | bugs | shipped
@@ -123,7 +124,7 @@ export default function RoadmapTab({
     else if (focusSection === 'plan-board') setViewMode('board')
     else if (focusSection === 'plan-focus') setViewMode('focus')
     else if (focusSection === 'plan-shipped') setViewMode('shipped')
-  }, [focusSection])
+  }, [focusSection, focusSeq])
 
   useEffect(() => {
     if (
@@ -745,7 +746,7 @@ export default function RoadmapTab({
 
       {/* VIEW 2: KANBAN STATUS BOARD */}
       {sampleProject && viewMode === 'board' && (
-        <section className="kanban-board-grid" aria-label="Task status board">
+        <section id="plan-board" className="kanban-board-grid" aria-label="Task status board">
           {Object.entries(WORK_STATES).map(([statusKey, statusLabel]) => {
             const colTasks = visibleTasks.filter(t => (t.work_status || 'planned') === statusKey)
             return (
@@ -809,7 +810,7 @@ export default function RoadmapTab({
 
       {/* VIEW 3: NOW / FOCUS */}
       {sampleProject && viewMode === 'focus' && (
-        <section className="prototype-panel" aria-label="Active focus queue">
+        <section id="plan-focus" className="prototype-panel" aria-label="Active focus queue">
           <div className="prototype-section-head">
             <div>
               <span className="spec-tag">ACTIVE FOCUS</span>
@@ -862,7 +863,7 @@ export default function RoadmapTab({
 
       {/* VIEW 4: BUGS & TRIAGE */}
       {sampleProject && viewMode === 'bugs' && (
-        <section className="prototype-panel prototype-followup" aria-label="Bug triage queue">
+        <section id="plan-bugs-queue" className="prototype-panel prototype-followup" aria-label="Bug triage queue">
           <div className="prototype-section-head">
             <div>
               <span className="spec-tag">BUGS &amp; REGRESSIONS</span>
@@ -974,7 +975,7 @@ export default function RoadmapTab({
 
       {/* VIEW 5: SHIPPED & RELEASE CHANGELOG */}
       {sampleProject && viewMode === 'shipped' && (
-        <section className="prototype-panel prototype-followup" aria-label="Shipped work and changelog">
+        <section id="plan-shipped" className="prototype-panel prototype-followup" aria-label="Shipped work and changelog">
           <div className="prototype-section-head">
             <div>
               <span className="spec-tag">RELEASE SUMMARY</span>

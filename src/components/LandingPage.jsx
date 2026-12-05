@@ -17,6 +17,9 @@ export default function LandingPage({
   projectsLoading,
   projectsError,
   onRetryProjects,
+  onBackToWelcome,
+  openCreateSignal = 0,
+  onCreateModalConsumed,
 }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [clientFilter, setClientFilter] = useState('')
@@ -75,6 +78,14 @@ export default function LandingPage({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [showSettingsModal])
 
+  useEffect(() => {
+    if (openCreateSignal > 0) {
+      setCreateError('')
+      setShowCreateModal(true)
+      onCreateModalConsumed?.()
+    }
+  }, [openCreateSignal, onCreateModalConsumed])
+
   function openCreateProject() {
     setCreateError('')
     setShowCreateModal(true)
@@ -122,8 +133,10 @@ export default function LandingPage({
   }
 
   function handleCardRenameSubmit(projectId) {
-    if (editingCardName.trim()) {
-      onRenameProject(projectId, editingCardName.trim())
+    const nextName = editingCardName.trim()
+    const current = projects.find(p => p.id === projectId)?.name?.trim() || ''
+    if (nextName && nextName !== current) {
+      onRenameProject(projectId, nextName)
     }
     setEditingCardId(null)
   }
@@ -132,12 +145,33 @@ export default function LandingPage({
     <div className="landing-page-root">
       {/* 1. Global Navigation Bar */}
       <header className="landing-header">
-        <div className="landing-brand-group">
-          <span className="sidebar-logo-mark" aria-hidden="true">M</span>
-          <h1 className="landing-brand-title">MyLog</h1>
-        </div>
+        {onBackToWelcome ? (
+          <button
+            type="button"
+            className="landing-brand-group landing-brand-btn"
+            onClick={onBackToWelcome}
+            title="Return to Welcome page"
+          >
+            <span className="sidebar-logo-mark" aria-hidden="true">M</span>
+            <h1 className="landing-brand-title">MyLog</h1>
+          </button>
+        ) : (
+          <div className="landing-brand-group">
+            <span className="sidebar-logo-mark" aria-hidden="true">M</span>
+            <h1 className="landing-brand-title">MyLog</h1>
+          </div>
+        )}
 
         <div className="landing-header-actions">
+          {onBackToWelcome && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onBackToWelcome}
+            >
+              ← Welcome
+            </button>
+          )}
           {onSignOut && <button type="button" className="btn btn-secondary btn-sm" disabled={signingOut} onClick={onSignOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>}
           <span className="landing-owner-tag" title="Local developer workspace">
             {userEmail}

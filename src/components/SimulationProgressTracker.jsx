@@ -21,7 +21,7 @@ export default function SimulationProgressTracker({
   const [showOutcome, setShowOutcome] = useState(false)
   const steps = project?.tour_steps || []
 
-  if (!project?.isPrototype || !steps.length || project.tour_dismissed) {
+  if (!project?.simulation_kind || !steps.length || project.tour_dismissed) {
     return null
   }
 

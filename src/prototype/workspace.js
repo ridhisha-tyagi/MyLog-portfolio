@@ -7,7 +7,7 @@ export const SAMPLE_PROJECT_ID = DEFAULT_SIMULATION_ID
 export const SAMPLE_DATE = '2026-11-02'
 export const WORK_STATES = { planned: 'Not started', in_progress: 'In progress', blocked: 'Blocked', reported_done: 'Reported complete', accepted_done: 'Accepted complete' }
 export const EFFORT_SIZES = ['', 'XS', 'S', 'M', 'L']
-export const projectTasks = project => (project.stages || []).flatMap(stage => stage.milestones.flatMap(m => m.tasks))
+export const projectTasks = project => (project.stages || []).flatMap(stage => (stage.milestones || []).flatMap(m => m.tasks || []))
 export function taskReadiness(task, tasks) {
   const reasons = []
   if (!task.description?.trim()) reasons.push('Describe the outcome before starting.')
@@ -39,7 +39,13 @@ export function createSampleWorkspace(initialProject = createSampleProject()) {
     project.activity.push({ id: `sample-${crypto.randomUUID()}`, date: new Date(Date.parse(`${SAMPLE_DATE}T10:00:00Z`) + project.activity.length * 1000).toISOString(), source: 'developer', kind: 'record_update', simulated: true, summary, ...fields })
   }
   function normalise() {
-    for (const stage of project.stages) stage.tasks = stage.milestones.flatMap(m => m.tasks)
+    for (const stage of project.stages || []) {
+      if (!Array.isArray(stage.milestones)) {
+        const msName = typeof stage.milestone === 'string' ? stage.milestone : stage.milestone?.name || 'Milestone'
+        stage.milestones = [{ id: `${stage.id || 'stage'}-m1`, name: msName, tasks: Array.isArray(stage.tasks) ? stage.tasks : [] }]
+      }
+      stage.tasks = stage.milestones.flatMap(m => (Array.isArray(m.tasks) ? m.tasks : (m.tasks = [])))
+    }
   }
   return {
     snapshot: () => structuredClone(project),
@@ -113,6 +119,8 @@ export function createSampleWorkspace(initialProject = createSampleProject()) {
           if ((method === 'POST' && !id) || (method === 'PATCH' && id && !action)) {
             if (!text(body.title) || !validDate(body.date) || ['participants', 'body', 'open_questions'].some(key => typeof body[key] !== 'string')) return invalid('Enter a title, valid meeting date and text fields.')
             const fields = Object.fromEntries(['title', 'date', 'participants', 'body', 'open_questions'].map(key => [key, body[key].trim()]))
+            fields.linked_task_id = typeof body.linked_task_id === 'string' ? body.linked_task_id.trim() : ''
+            fields.linked_decision_id = typeof body.linked_decision_id === 'string' ? body.linked_decision_id.trim() : ''
             if (item) Object.assign(item, fields)
             else project.notes.push({ ...fields, id: newId() })
             record(`Meeting note ${item ? 'updated' : 'created'}: ${fields.title}`, { note_id: item?.id || project.notes.at(-1).id })
@@ -227,9 +235,12 @@ export function createSampleWorkspace(initialProject = createSampleProject()) {
       if (collection === 'stages') {
         if (method === 'POST' && !id) {
           const stageId = `sample-${crypto.randomUUID()}`
-          const task = { id: `${stageId}-task`, title: body.taskTitle, completed: false, description: '', acceptance_criteria: [], priority: 'normal', due_date: '', work_status: 'planned', verification_status: 'not_run', dependencies: [], decision_ids: [], assignee: '', tags: [], estimate: '', archived: false, comments: [], attachments: [], revision: 0 }
-          const stage = { id: stageId, name: body.name, complete: false, milestone: body.milestoneName, tasks: [task], milestones: [{ id: `${stageId}-milestone`, name: body.milestoneName, tasks: [task] }] }
-          project.stages.push(stage); return response(stage, 201)
+          const taskTitle = typeof body.taskTitle === 'string' && body.taskTitle.trim() ? body.taskTitle.trim() : 'Define initial action item'
+          const stageName = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : 'Next Architecture Stage'
+          const milestoneName = typeof body.milestoneName === 'string' && body.milestoneName.trim() ? body.milestoneName.trim() : 'Specification Milestone'
+          const task = { id: `${stageId}-task`, title: taskTitle, completed: false, description: '', acceptance_criteria: [], priority: 'normal', due_date: '', work_status: 'planned', verification_status: 'not_run', dependencies: [], decision_ids: [], assignee: '', tags: [], estimate: '', archived: false, comments: [], attachments: [], revision: 0 }
+          const stage = { id: stageId, name: stageName, complete: false, milestone: milestoneName, tasks: [task], milestones: [{ id: `${stageId}-milestone`, name: milestoneName, tasks: [task] }] }
+          project.stages.push(stage); normalise(); record(`Stage added: ${stageName}`, { source: 'developer' }); return response(stage, 201)
         }
         const stageIdx = project.stages.findIndex(s => s.id === id)
         const stage = project.stages[stageIdx]

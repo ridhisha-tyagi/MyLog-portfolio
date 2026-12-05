@@ -11,7 +11,7 @@ export default function WorkspaceEntry() {
         <section className="prototype-panel email-access-card">
           <h1>Status unavailable</h1>
           <p>Published status links are unavailable in this local portfolio preview.</p>
-          <a href="/">Return to workspaces</a>
+          <a href="/?view=workspaces">Return to workspaces</a>
         </section>
       </main>
     )
@@ -114,7 +114,13 @@ function OwnerWorkspaceEntry() {
   return <EmailAccess key={path} path={path} notice={notice}
     token={new URLSearchParams(window.location.search).get('token')}
     onSignedIn={result => {
-      window.history.replaceState(null, '', '/')
+      let nextSearch = ''
+      try {
+        nextSearch = sessionStorage.getItem('mylog_return_search') || ''
+        sessionStorage.removeItem('mylog_return_search')
+      } catch {}
+      window.history.replaceState(null, '', `/${nextSearch}`)
+      window.dispatchEvent(new CustomEvent('mylog-route-change'))
       setPath('/')
       setNotice('')
       setSession(result)

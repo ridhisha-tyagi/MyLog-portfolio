@@ -40,7 +40,7 @@ export function buildSearchIndex(project) {
       title: note.title,
       meta: `${note.date || 'Recent'} · ${note.participants || 'Notes'}`,
       searchText: `${note.title} ${note.body || ''} ${note.open_questions || ''}`,
-      action: { type: 'nav', tab: 'spec', section: note.id },
+      action: { type: 'nav', tab: 'spec', section: `meeting-${note.id}` },
     })
   }
   for (const doc of project.documents || []) {

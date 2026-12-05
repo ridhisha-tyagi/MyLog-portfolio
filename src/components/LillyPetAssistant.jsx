@@ -47,7 +47,9 @@ export default function LillyPetAssistant({
   const hasPendingProposal = Boolean(activeProposal || pendingProposals.length > 0)
 
   useEffect(() => {
-    if (currentProject?.isPrototype) setBubbleVisible(false)
+    if (currentProject?.simulation_kind && currentProject?.tour_steps?.length && !currentProject?.tour_dismissed) {
+      setBubbleVisible(false)
+    }
     if (hasPendingProposal) {
       setBubbleText(`Drafted ${pendingProposals.length || 1} update proposal(s) for ${currentProject?.name || 'your workspace'}. Open Review to inspect.`)
       setBubbleVisible(true)
@@ -74,13 +76,22 @@ export default function LillyPetAssistant({
         body: JSON.stringify({ text: trimmed, uiContext: uiContext || { screen: 'landing' } }),
       })
       const data = await response.json().catch(() => null)
-      const reply = data?.reply || 'No response available right now.'
+      const reply = response.ok
+        ? (data?.reply || 'No response available right now.')
+        : (data?.error || 'Could not reach Lilly right now. Please try again.')
       setLandingMessages(prev => [
         ...prev,
         { role: 'user', text: trimmed, timestamp: stamp },
         { role: 'assistant', text: reply, timestamp: stamp },
       ])
-      return true
+      return response.ok
+    } catch {
+      setLandingMessages(prev => [
+        ...prev,
+        { role: 'user', text: trimmed, timestamp: stamp },
+        { role: 'assistant', text: 'Could not reach Lilly right now. Please check your connection and try again.', timestamp: stamp },
+      ])
+      return false
     } finally {
       setLandingBusy(false)
     }
@@ -343,7 +354,7 @@ export default function LillyPetAssistant({
 
             {!currentProject && projects.length > 0 && (
               <div className="chatbox-chips-row">
-                {projects.slice(0, 3).map(proj => (
+                {projects.slice(0, 6).map(proj => (
                   <button
                     key={proj.id}
                     type="button"

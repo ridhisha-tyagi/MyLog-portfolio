@@ -61,7 +61,7 @@ export function ActionReview({ action, onChange, onOpenTask, taskExists }) {
 }
 
 export default function MeetingNotes({ project, onChange, onOpenTask, sourceNoteId }) {
-  const sample = project.isPrototype === true
+  const sample = Boolean(project.simulation_kind)
   useEffect(() => { if (sourceNoteId) { const note = document.getElementById(`meeting-${sourceNoteId}`); note?.scrollIntoView({ block: 'start' }); note?.focus({ preventScroll: true }) } }, [sourceNoteId])
   const [editing, setEditing] = useState(null)
   const [noteDirty, setNoteDirty] = useState(false)
@@ -108,6 +108,6 @@ export default function MeetingNotes({ project, onChange, onOpenTask, sourceNote
       </article>)}
       {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     </section>
-    {sample && <ReminderPanel project={project} onChange={onChange} onOpenTask={onOpenTask}/>}
+    <ReminderPanel project={project} onChange={onChange} onOpenTask={onOpenTask}/>
   </div>
 }

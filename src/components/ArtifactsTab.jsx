@@ -19,7 +19,7 @@ export function TaskContext({ currentProject, taskId, onExportUsed }) {
   const id = tasks.some(task => task.id === requestedId) ? requestedId : taskId ? undefined : tasks[0]?.id
   const content = generateTaskHandoff(currentProject, id, target)
   return <section id={taskId ? undefined : 'task-handoff'} className="prototype-panel prototype-followup" aria-label="Task context and handoff">
-    <div><span className="spec-tag">{currentProject.isPrototype ? 'MANUAL HANDOFF · SAMPLE CONTEXT' : 'MANUAL HANDOFF · SAVED CONTEXT'}</span><h3>Resume work with context</h3></div>
+    <div><span className="spec-tag">{currentProject.simulation_kind ? 'MANUAL HANDOFF · SAMPLE CONTEXT' : 'MANUAL HANDOFF · SAVED CONTEXT'}</span><h3>Resume work with context</h3></div>
     <p>Choose a task, then preview, copy, or download Markdown for Codex or AI Studio.</p>
     {!id && <p role="status">Add a task in Plan to export a task handoff.</p>}
     <div className="prototype-form prototype-form-grid">{!taskId && <label>Task<select value={id || ''} onChange={event => { setSelectedId(event.target.value); setStatus('') }}>{tasks.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>}<label>Handoff destination<select value={target} onChange={event => { setTarget(event.target.value); setStatus('') }}><option>Codex</option><option>AI Studio</option></select></label></div>

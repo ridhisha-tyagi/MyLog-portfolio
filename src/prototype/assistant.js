@@ -37,6 +37,15 @@ export function explainMyLogOverview() {
 export function describeCurrentScreen(uiContext, project, allProjects = []) {
   const screen = uiContext?.screen || (project ? 'overview' : 'landing')
 
+  if (screen === 'welcome' && !project) {
+    const count = allProjects.length
+    return [
+      'You are looking at the **MyLog Welcome Page** — the front door into your development-memory cockpit.',
+      '• It introduces how MyLog connects planning, decisions, verification evidence, human review, and AI session handoffs.',
+      `• From here you can launch the recommended **Northstar Launch** guided walkthrough, pick any of the **${count || 3}** available workspaces directly, preview how Codex claims are checked against failing tests, or switch to the full **Workspaces Directory** to create or import your own project.`,
+    ].join('\n')
+  }
+
   if (screen === 'landing' || !project) {
     const count = allProjects.length
     const names = allProjects.slice(0, 4).map(p => p.name).join(', ')
@@ -69,7 +78,7 @@ export function describeCurrentScreen(uiContext, project, allProjects = []) {
     return [
       `You are looking at the **Overview** tab of **${project.name}** (${project.phase || 'Active'}).`,
       `• It summarizes your living brief (Problem, Target User, Outcome), completeness checks, and immediate risks: **${openTasks.length}** open task(s), **${blockers.length}** blocker(s), and **${reviews}** pending review(s).`,
-      project.isPrototype
+      project.simulation_kind && project.tour_steps?.length
         ? '• Right above this tab is the **Guided Simulation** bar tracking the 5 steps designed for this workspace.'
         : '• Use the action cards here to jump directly to failing tests, pending reviews, or open tasks.',
     ].join('\n')

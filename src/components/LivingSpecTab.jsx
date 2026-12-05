@@ -62,9 +62,10 @@ export default function LivingSpecTab({
     onScopeChange?.({ rules: items })
   }
 
+  const isSimulation = Boolean(currentProject?.simulation_kind)
   function handleCopySpecPrompt() {
     const text = `PROJECT SPECIFICATION: ${currentProject.name}
-${currentProject.isPrototype ? currentProject.description : projectDescInput}
+${isSimulation ? currentProject.description : projectDescInput}
 
 PROBLEM: ${currentProject.problem || 'Not defined yet'}
 INTENDED USER: ${currentProject.target_user || 'Not defined yet'}
@@ -87,8 +88,8 @@ ${techRules.map((r, i) => `${i + 1}. ${r}`).join('\n') || '1. None recorded yet'
 
   return (
     <div className="tab-pane living-spec-pane">
-      {currentProject.isPrototype && <p>Current definition and scope. Edit the project summary, audience and outcome from Overview; approved documents are reviewed snapshots.</p>}
-      {currentProject.isPrototype && section === 'all' && <MeetingNotes sourceNoteId={sourceNoteId} project={currentProject} onChange={onFollowupChange} onOpenTask={onOpenTask}/>}
+      {isSimulation && <p>Current definition and scope. Edit the project summary, audience and outcome from Overview; approved documents are reviewed snapshots.</p>}
+      {isSimulation && section === 'all' && <MeetingNotes sourceNoteId={sourceNoteId} project={currentProject} onChange={onFollowupChange} onOpenTask={onOpenTask}/>}
       {/* Pane Banner */}
       <div id="knowledge-definition" className="spec-banner">
         <div>
@@ -117,8 +118,8 @@ ${techRules.map((r, i) => `${i + 1}. ${r}`).join('\n') || '1. None recorded yet'
         <textarea
           className="spec-textarea"
           rows={3}
-          readOnly={currentProject.isPrototype}
-          value={currentProject.isPrototype ? (currentProject.description || '') : projectDescInput}
+          readOnly={isSimulation}
+          value={isSimulation ? (currentProject.description || '') : projectDescInput}
           onChange={(e) => setProjectDescInput(e.target.value)}
           onBlur={() => handleCommitProjectDescription(projectDescInput)}
           placeholder="Describe the product definition, target user problem, and core value proposition…"

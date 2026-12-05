@@ -1,6 +1,6 @@
 import { taskEvidence } from './continuity.js'
 
-const tasks = project => (project.stages || []).flatMap(stage => stage.milestones.flatMap(milestone => milestone.tasks))
+const tasks = project => (project.stages || []).flatMap(stage => (stage.milestones || []).flatMap(milestone => milestone.tasks || []))
 export const currentRevision = document => document.revisions.at(-1)
 
 export function documentSources(project, document) {

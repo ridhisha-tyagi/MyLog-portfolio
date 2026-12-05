@@ -12,6 +12,9 @@ try {
   page.on('pageerror', error => errors.push(error.message))
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()) })
   await page.goto('http://127.0.0.1:3000/')
+  await page.getByRole('heading', { name: /Keep plans, decisions, and agent proof/i }).waitFor()
+  await page.getByRole('link', { name: 'Workspaces', exact: true }).click()
+  await page.getByRole('heading', { name: 'Your Workspaces', exact: true }).waitFor()
   await page.getByRole('button', { name: 'Open project: Northstar Launch · Marketing Website', exact: true }).click()
   await page.getByRole('region', { name: 'Project overview', exact: true }).waitFor({ timeout: 10000 }).catch(async error => {
     console.log(JSON.stringify({ errors, text: (await page.locator('body').innerText()).slice(0, 4000) }))

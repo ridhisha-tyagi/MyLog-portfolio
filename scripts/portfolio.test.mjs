@@ -93,6 +93,13 @@ test('three active simulations, tour controls, and Lilly Q&A vs edits work clean
   assert.equal(whatIsMyLog.proposal, null)
   assert.match(whatIsMyLog.reply, /MyLog.*development-memory/i)
 
+  const welcomeView = await (await store.request('/api/assistant/ask', post({
+    text: 'What am I looking at right now?',
+    uiContext: { screen: 'welcome' },
+  }))).json()
+  assert.equal(welcomeView.mode, 'answer')
+  assert.match(welcomeView.reply, /Welcome Page/i)
+
   const landingView = await (await store.request('/api/assistant/ask', post({
     text: 'What am I looking at right now?',
     uiContext: { screen: 'landing' },
@@ -235,6 +242,53 @@ test('SaaS product journey promotes bug once, requires both context & board move
   }
 })
 
+test('blank and imported workspaces stay isolated from sample tour steps and members', async () => {
+  const store = createPortfolioStore(memory())
+  const blank = await (await store.request('/api/projects', post({
+    name: 'Fresh Blank App',
+    template: 'blank',
+    problem: 'Own problem',
+  }))).json()
 
+  assert.equal(blank.simulation_kind, null)
+  assert.deepEqual(blank.tour_steps, [])
+  assert.deepEqual(blank.members, [{ id: 'member-owner', name: 'You (Owner)', role: 'Builder' }])
+  assert.deepEqual(blank.stages, [])
 
+  const ws = store.workspace(blank.id)
+  const stageRes = await ws.request(`/api/projects/${blank.id}/stages`, post({
+    name: 'Foundation',
+    milestoneName: 'First milestone',
+    taskTitle: 'Set up repo',
+  }))
+  assert.equal(stageRes.status, 201)
+  let snap = ws.snapshot()
+  assert.equal(snap.stages.length, 1)
+  assert.equal(snap.stages[0].tasks[0].title, 'Set up repo')
+  assert.ok(snap.activity.some(e => /Stage added: Foundation/i.test(e.summary)))
 
+  const noteRes = await ws.request(`/api/projects/${blank.id}/notes`, post({
+    title: 'Kickoff call',
+    date: '2026-12-05',
+    participants: 'You (Owner)',
+    body: 'Aligned on initial scope',
+    open_questions: 'Confirm launch checklist',
+    linked_task_id: snap.stages[0].tasks[0].id,
+  }))
+  assert.equal(noteRes.status, 200)
+  snap = ws.snapshot()
+  assert.equal(snap.notes[0].linked_task_id, snap.stages[0].tasks[0].id)
+
+  const searchEntry = buildSearchIndex(snap).find(item => item.kind === 'Meeting Note')
+  assert.ok(searchEntry, 'Meeting Note must be indexed in search')
+  assert.equal(searchEntry.action.section, `meeting-${snap.notes[0].id}`)
+
+  const imported = await (await store.request('/api/projects/import', post({
+    name: 'External Workspace',
+    stages: [{ id: 's1', name: 'Build', order: 0, milestone: { name: 'Alpha', status: 'planned' }, tasks: [] }],
+  }))).json()
+  assert.equal(imported.simulation_kind, null)
+  assert.deepEqual(imported.tour_steps, [])
+  assert.deepEqual(imported.members, [{ id: 'member-owner', name: 'You (Owner)', role: 'Builder' }])
+  assert.equal(imported.stages.length, 1)
+})

@@ -61,9 +61,15 @@
   transition: color 0.15s ease, background 0.15s ease;
 }
 
-.portfolio-bar a:hover {
+.portfolio-bar a:hover,
+.portfolio-bar a.is-active {
   color: var(--text-heading);
   background: var(--surface-hover);
+}
+
+.portfolio-bar a.is-active {
+  color: var(--gold);
+  background: var(--accent-soft);
 }
 
 .portfolio-bar button,

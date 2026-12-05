@@ -22,13 +22,14 @@ export default function MonitorTab({
   onNavigate,
   onExportUsed,
   focusSection,
+  focusSeq,
 }) {
   const [subTab, setSubTab] = useState('timeline')
   useEffect(() => {
     if (focusSection === 'sample-source-connections') setSubTab('sources')
     else if (focusSection === 'sample-evidence-blockers') setSubTab('evidence')
     else if (focusSection?.startsWith('session-') || focusSection?.startsWith('event-')) setSubTab('timeline')
-  }, [focusSection])
+  }, [focusSection, focusSeq])
 
   useEffect(() => {
     if (

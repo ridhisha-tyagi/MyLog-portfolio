@@ -96,7 +96,7 @@ export default function TopNav({
           </button>
         </div>
 
-        {!currentProject?.isPrototype && (
+        {!currentProject?.simulation_kind && (
           <button
             type="button"
             className="btn-quick-icon delete-btn"
